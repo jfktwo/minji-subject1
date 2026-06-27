@@ -1,0 +1,9 @@
+{
+    "svn.ignoreMissingSvnWarning": true,
+    "python.terminal.useEnvFile": true,
+    "workbench.editorAssociations": {
+       "*.md": "vscode.markdown.preview.editor"
+    }
+}
+
+
