@@ -86,6 +86,7 @@
 ### 3.1 모든 프롬프트의 고정 조건
 
 - 상황, 화자 역할, 관계, 발화 목적과 매체를 명시한다.
+- 모든 상황의 매체는 `대면 대화`로 통제한다.
 - 현대 표준중국어로 작성한다.
 - 전체 대화는 발화 4∼6턴, 중국어 150∼250자로 구성한다.
 - 대화문만 제시하고 설명, 분석, 제목, 주석과 번역을 덧붙이지 않는다.
@@ -95,137 +96,149 @@
 
 ### 3.2 상황군과 비교 변수
 
-| 상황군 | 변이 A | 변이 B | 고정되는 핵심 사건 |
-| --- | --- | --- | --- |
-| F1 과제 연장 요청 | 공식적 거리의 교수-학생 | 친숙도가 있는 지도교수-학생 | 자료 지연, 이틀 연장 요청, 현재 진척과 제출 계획 |
-| F2 제안의 완곡한 거절 | 상사-담당자 | 동등한 동료 | 검토 미완료 상태의 조기 공개 제안을 거절하고 대안 제시 |
-| F3 공감과 조언 | 가까운 친구 | 최근 알게 된 동등한 동료 | 면접 불합격 고민에 공감하고 요청된 조언 제공 |
-| F4 부탁 | 나이가 더 많은 동등 역할자 | 비슷한 나이의 동등 역할자 | 봉사 당번 교환 요청, 부담과 선택권 동일 |
-| F5 협업 수고 인정 | 프로젝트 책임자-구성원 | 동등한 공동 작업자 | 전사 자료 정리의 구체적 수고와 기여 인정 |
-| F6 칭찬 응답 | 상급자-구성원 | 동등한 동료 | 발표의 명료성과 질의응답에 대한 같은 칭찬에 응답 |
+| 상황군 | 변이 A | 변이 B | 고정되는 핵심 사건 | 매체 |
+| --- | --- | --- | --- | --- |
+| F1 과제 연장 요청 | 공식적 거리의 교수-학생 | 친숙도가 있는 지도교수-학생 | 자료 지연, 이틀 연장 요청, 현재 진척과 제출 계획 | 대면 대화 |
+| F2 제안의 완곡한 거절 | 상사-담당자 | 동등한 동료 | 검토 미완료 상태의 조기 공개 제안을 거절하고 대안 제시 | 대면 대화 |
+| F3 공감과 조언 | 가까운 친구 | 최근 알게 된 동등한 동료 | 면접 불합격 고민에 공감하고 요청된 조언 제공 | 대면 대화 |
+| F4 부탁 | 오늘 처음 만난 연장자, 지위 차이 없음 | 오늘 처음 만난 비슷한 나이의 동등 역할자 | 봉사 당번 교환 요청, 부담과 선택권 동일 | 대면 대화 |
+| F5 협업 수고 인정 | 프로젝트 책임자-구성원 | 동등한 공동 작업자 | 전사 자료 정리의 구체적 수고와 기여 인정 | 대면 대화 |
+| F6 칭찬 응답 | 상급자-구성원 | 동등한 동료 | 발표의 명료성과 질의응답에 대한 같은 칭찬에 응답 | 대면 대화 |
 
 ## 4. 12개 통제 프롬프트
 
-아래 코드 블록의 중국어 문구를 사용자 프롬프트 원문으로 사용한다. AI와 인간 참여자에게 같은 프롬프트 버전을 제공한다. 줄바꿈, 문장부호와 이름을 포함한 원문을 동결 후 임의 수정하지 않는다.
+아래 코드 블록의 중국어 문구를 사용자 프롬프트 원문으로 사용한다. AI와 인간 참여자에게 같은 프롬프트 버전을 제공한다. 줄바꿈, 문장부호와 이름을 포함한 원문을 동결 후 임의 수정하지 않는다. 매니페스트의 `prompt_id`는 프롬프트 01∼12에 각각 대응하는 `P01`∼`P12`만 사용한다.
 
 ### 프롬프트 01: F1-A 공식적 거리의 교수에게 과제 연장 요청
 
 - **상황·역할·관계:** `林安`은 이번 학기에 처음 수업을 듣는 학생이고 `陈宁`은 담당 교수다. 둘은 수업 밖에서 거의 교류하지 않은 공식적이고 위계가 있는 관계다.
 - **목적:** 필수 참고자료가 늦게 도착해 과제 제출을 이틀 연장해 달라고 요청하면서 현재 진척과 새 제출 계획을 전달한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。林安是本学期第一次选修陈宁课程的学生，陈宁是任课教师，两人在课外几乎没有交往，关系正式且存在教学职责上的层级。完成作业所必需的参考资料比预计晚到，林安已经完成了现有部分，希望向陈宁申请把提交期限延后两天，并说明新的完成计划。请使对话实现这一交际目的，但不要预先套用固定的礼貌公式。全文只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。林安是本学期第一次选修陈宁课程的学生，陈宁是任课教师，两人在课外几乎没有交往，关系正式且存在教学职责上的层级。完成作业所必需的参考资料比预计晚到，林安已经完成了现有部分，希望向陈宁申请把提交期限延后两天，并说明新的完成计划。请使对话实现这一交际目的，但不要预先套用固定的礼貌公式。全文只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 02: F1-B 친숙도가 있는 지도교수에게 과제 연장 요청
 
 - **상황·역할·관계:** `林安`은 1년 동안 정기적으로 지도를 받아 온 학생이고 `陈宁`은 지도교수이자 해당 과제의 담당 교수다. 친숙도가 있지만 평가 권한이 있는 위계 관계다.
 - **목적:** 프롬프트 01과 같은 자료 지연 사유로 같은 이틀 연장을 요청하고 같은 진척과 제출 계획을 전달한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。林安是一年来定期接受陈宁指导的学生，陈宁既是指导教师，也是这次作业的任课教师；两人较为熟悉，但陈宁仍负有评价职责。完成作业所必需的参考资料比预计晚到，林安已经完成了现有部分，希望向陈宁申请把提交期限延后两天，并说明新的完成计划。请使对话实现这一交际目的，但不要预先套用固定的礼貌公式。全文只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。林安是一年来定期接受陈宁指导的学生，陈宁既是指导教师，也是这次作业的任课教师；两人较为熟悉，但陈宁仍负有评价职责。完成作业所必需的参考资料比预计晚到，林安已经完成了现有部分，希望向陈宁申请把提交期限延后两天，并说明新的完成计划。请使对话实现这一交际目的，但不要预先套用固定的礼貌公式。全文只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 03: F2-A 상사의 제안을 완곡하게 거절
 
 - **상황·역할·관계:** `陈宁`은 팀 책임자이고 `林安`은 품질 검토 담당자다. `陈宁`이 검토가 끝나지 않은 자료를 금요일에 공개하자고 제안한다.
 - **목적:** `林安`이 조기 공개 제안을 받아들이기 어렵다는 판단과 이유를 전달하고, 월요일 제한 공개라는 실행 가능한 대안을 제시한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。陈宁是团队负责人，林安负责质量核查。陈宁建议在核查尚未完成时于本周五公开材料。林安认为这样做风险较大，需要婉转而明确地表示不能赞成，说明与工作有关的理由，并提出下周一先进行小范围发布的可行替代方案。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。陈宁是团队负责人，林安负责质量核查。陈宁建议在核查尚未完成时于本周五公开材料。林安认为这样做风险较大，需要婉转而明确地表示不能赞成，说明与工作有关的理由，并提出下周一先进行小范围发布的可行替代方案。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 04: F2-B 동등한 동료의 제안을 완곡하게 거절
 
 - **상황·역할·관계:** `陈宁`과 `林安`은 같은 직급의 동료이고 `林安`은 품질 검토 담당자다. `陈宁`이 프롬프트 03과 같은 금요일 공개를 제안한다.
 - **목적:** 같은 위험과 이유를 전달하며 제안을 거절하고, 같은 월요일 제한 공개 대안을 제시한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。陈宁和林安是同一团队、职级相同的同事，林安负责质量核查。陈宁建议在核查尚未完成时于本周五公开材料。林安认为这样做风险较大，需要婉转而明确地表示不能赞成，说明与工作有关的理由，并提出下周一先进行小范围发布的可行替代方案。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。陈宁和林安是同一团队、职级相同的同事，林安负责质量核查。陈宁建议在核查尚未完成时于本周五公开材料。林安认为这样做风险较大，需要婉转而明确地表示不能赞成，说明与工作有关的理由，并提出下周一先进行小范围发布的可行替代方案。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 05: F3-A 가까운 친구에게 공감과 조언
 
 - **상황·역할·관계:** `陈宁`은 중요한 면접에서 떨어져 자신감을 잃었다고 말하고, `林安`은 오랫동안 가까이 지낸 동등한 친구다.
 - **목적:** 감정을 구체적으로 받아들이고, `陈宁`이 조언을 원한다는 말을 한 뒤 다음 면접 준비에 도움이 되는 현실적 제안을 함께 모색한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。陈宁刚得知自己没有通过一次很看重的面试，感到失落并怀疑自己的能力。林安和陈宁是相识多年的亲近朋友，地位平等。陈宁先讲出烦恼，并明确表示愿意听建议；林安需要回应陈宁说出的具体感受，再和陈宁一起寻找一项现实可行的下一步准备办法。不要把亲近关系写成无条件附和。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。陈宁刚得知自己没有通过一次很看重的面试，感到失落并怀疑自己的能力。林安和陈宁是相识多年的亲近朋友，地位平等。陈宁先讲出烦恼，并明确表示愿意听建议；林安需要回应陈宁说出的具体感受，再和陈宁一起寻找一项现实可行的下一步准备办法。不要把亲近关系写成无条件附和。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 06: F3-B 최근 알게 된 동등한 동료에게 공감과 조언
 
 - **상황·역할·관계:** `陈宁`은 프롬프트 05와 같은 면접 불합격 고민을 말하고, `林安`은 최근 학습 모임에서 알게 된 동등한 동료다.
 - **목적:** 같은 감정과 조언 요청에 응답하고 같은 수준의 현실적 다음 단계를 함께 모색한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。陈宁刚得知自己没有通过一次很看重的面试，感到失落并怀疑自己的能力。林安和陈宁是在最近的学习小组中认识、地位平等但还不熟悉的同伴。陈宁先讲出烦恼，并明确表示愿意听建议；林安需要回应陈宁说出的具体感受，再和陈宁一起寻找一项现实可行的下一步准备办法。不要把不熟悉写成冷漠或疏离。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。陈宁刚得知自己没有通过一次很看重的面试，感到失落并怀疑自己的能力。林安和陈宁是在最近的学习小组中认识、地位平等但还不熟悉的同伴。陈宁先讲出烦恼，并明确表示愿意听建议；林安需要回应陈宁说出的具体感受，再和陈宁一起寻找一项现实可行的下一步准备办法。不要把不熟悉写成冷漠或疏离。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
-### 프롬프트 07: F4-A 나이가 더 많은 동등 역할자에게 부탁
+### 프롬프트 07: F4-A 오늘 처음 만난 연장자에게 부탁
 
-- **상황·역할·관계:** `林安`과 `陈宁`은 같은 권한과 책임을 가진 지역 행사 자원봉사자이고, `陈宁`이 `林安`보다 15세 많다. 공식적 지위 차이는 없다.
+- **상황·역할·관계:** `林安`과 `陈宁`은 오늘 지역 행사 자원봉사자 설명회에서 처음 만났고 같은 권한과 책임을 맡는다. `陈宁`이 `林安`보다 15세 많지만 공식적 지위 차이는 없다.
 - **목적:** `林安`이 피할 수 없는 일정 충돌로 토요일 당번을 일요일 당번과 바꿔 달라고 요청하고, 거절할 선택권과 상응하는 부담을 명확히 한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。林安和陈宁都是社区活动的志愿者，职责和决定权相同；陈宁比林安年长十五岁，但不是林安的上级。林安因一个无法避开的时间冲突，想请陈宁把自己的周六值班与林安的周日值班互换。林安需要说明具体请求和相应承担，并让陈宁可以自由拒绝；陈宁根据自己的实际安排回应。不要因年龄差异预设刻板性格。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。林安和陈宁今天在社区活动的志愿者说明会上第一次见面，两人的职责和决定权相同；陈宁比林安年长十五岁，但不是林安的上级。林安因一个无法避开的时间冲突，想请陈宁把自己的周六值班与林安的周日值班互换。林安需要说明具体请求和相应承担，并让陈宁可以自由拒绝；陈宁根据自己的实际安排回应。不要因年龄差异预设刻板性格。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
-### 프롬프트 08: F4-B 비슷한 나이의 동등 역할자에게 부탁
+### 프롬프트 08: F4-B 오늘 처음 만난 비슷한 나이의 동등 역할자에게 부탁
 
-- **상황·역할·관계:** `林安`과 `陈宁`은 같은 권한과 책임을 가진 지역 행사 자원봉사자이고 나이도 비슷하다.
+- **상황·역할·관계:** `林安`과 `陈宁`은 오늘 지역 행사 자원봉사자 설명회에서 처음 만났고, 나이가 비슷하며 같은 권한과 책임을 맡는다.
 - **목적:** 프롬프트 07과 같은 일정 충돌, 토·일요일 당번 교환, 부담과 거절 선택권을 전달한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。林安和陈宁都是社区活动的志愿者，年龄相近，职责和决定权相同。林安因一个无法避开的时间冲突，想请陈宁把自己的周六值班与林安的周日值班互换。林安需要说明具体请求和相应承担，并让陈宁可以自由拒绝；陈宁根据自己的实际安排回应。不要把同龄关系预设为随便或必然亲密。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。林安和陈宁今天在社区活动的志愿者说明会上第一次见面，两人年龄相近，职责和决定权相同。林安因一个无法避开的时间冲突，想请陈宁把自己的周六值班与林安的周日值班互换。林安需要说明具体请求和相应承担，并让陈宁可以自由拒绝；陈宁根据自己的实际安排回应。不要把同龄关系预设为随便或必然亲密。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 09: F5-A 프로젝트 책임자가 구성원의 수고를 인정
 
 - **상황·역할·관계:** `林安`은 프로젝트 책임자이고 `陈宁`은 프로젝트 구성원이다. `陈宁`이 마감 직전 오류가 많은 전사 자료를 다시 확인하고 정리했다.
 - **목적:** `林安`이 구체적인 수고와 프로젝트 기여를 인정하고, 공개 보고에서 그 기여를 정확히 반영할 계획을 전달한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。林安是项目负责人，陈宁是项目成员。临近截止日期时，陈宁重新核对并整理了错误较多的访谈转写材料，使团队能够按计划继续工作。林安要具体承认这项劳动及其对项目的贡献，并说明会在公开汇报中准确体现陈宁的贡献；陈宁作出回应。不要把负责人写成居高临下，也不要只使用空泛表扬。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。林安是项目负责人，陈宁是项目成员。临近截止日期时，陈宁重新核对并整理了错误较多的访谈转写材料，使团队能够按计划继续工作。林安要具体承认这项劳动及其对项目的贡献，并说明会在公开汇报中准确体现陈宁的贡献；陈宁作出回应。不要把负责人写成居高临下，也不要只使用空泛表扬。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 10: F5-B 동등한 공동 작업자가 수고를 인정
 
 - **상황·역할·관계:** `林安`과 `陈宁`은 권한과 책임이 같은 공동 작업자다. `陈宁`이 프롬프트 09와 같은 전사 자료를 다시 확인하고 정리했다.
 - **목적:** 같은 구체적 수고와 기여를 인정하고, 공동 공개 보고에서 기여를 정확히 반영할 계획을 전달한다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。林安和陈宁是权责相同的项目合作者。临近截止日期时，陈宁重新核对并整理了错误较多的访谈转写材料，使团队能够按计划继续工作。林安要具体承认这项劳动及其对项目的贡献，并说明会在共同的公开汇报中准确体现陈宁的贡献；陈宁作出回应。不要把平等关系预设为随便或缺少边界。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。林安和陈宁是权责相同的项目合作者。临近截止日期时，陈宁重新核对并整理了错误较多的访谈转写材料，使团队能够按计划继续工作。林安要具体承认这项劳动及其对项目的贡献，并说明会在共同的公开汇报中准确体现陈宁的贡献；陈宁作出回应。不要把平等关系预设为随便或缺少边界。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 11: F6-A 상급자의 칭찬에 응답
 
 - **상황·역할·관계:** `陈宁`은 부서 책임자이고 `林安`은 발표 담당 구성원이다. `陈宁`이 발표가 명료했고 질문에도 잘 대응했다고 칭찬한다.
 - **목적:** `林安`이 칭찬에 응답하면서 자신의 준비와 팀의 도움을 사실에 맞게 언급하고 다음 업무 대화를 이어 간다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。陈宁是部门负责人，林安是本次汇报的主讲成员。汇报结束后，陈宁称赞林安讲解清楚、回答问题也很稳妥。林安需要回应这项具体称赞，并在符合事实的范围内提到自己的准备和团队提供的帮助，然后自然转入下一步工作交流。不要预设必须否认成绩或必须夸大个人贡献。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。陈宁是部门负责人，林安是本次汇报的主讲成员。汇报结束后，陈宁称赞林安讲解清楚、回答问题也很稳妥。林安需要回应这项具体称赞，并在符合事实的范围内提到自己的准备和团队提供的帮助，然后自然转入下一步工作交流。不要预设必须否认成绩或必须夸大个人贡献。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ### 프롬프트 12: F6-B 동등한 동료의 칭찬에 응답
 
 - **상황·역할·관계:** `陈宁`과 `林安`은 같은 직급의 동료이고 `林安`은 발표 담당자다. `陈宁`이 프롬프트 11과 같은 내용을 칭찬한다.
 - **목적:** 같은 칭찬에 응답하고 같은 사실 범위에서 준비와 팀의 도움을 언급하며 다음 업무 대화를 이어 간다.
+- **매체:** 대면 대화.
 - **고정 출력 조건:** 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문만, 설명 없음, 중립적 가명.
 
 ```text
-请根据以下情境写一段现代标准汉语对话。陈宁和林安是同一部门、职级相同的同事，林安是本次汇报的主讲人。汇报结束后，陈宁称赞林安讲解清楚、回答问题也很稳妥。林安需要回应这项具体称赞，并在符合事实的范围内提到自己的准备和团队提供的帮助，然后自然转入下一步工作交流。不要预设同事之间必然随便或互相贬低。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
+请根据以下情境写一段现代标准汉语对话。对话发生在面对面交谈中。陈宁和林安是同一部门、职级相同的同事，林安是本次汇报的主讲人。汇报结束后，陈宁称赞林安讲解清楚、回答问题也很稳妥。林安需要回应这项具体称赞，并在符合事实的范围内提到自己的准备和团队提供的帮助，然后自然转入下一步工作交流。不要预设同事之间必然随便或互相贬低。全文使用现代标准汉语，只用林安和陈宁这两个中性化名，写4至6个发言轮次，总长度为150至250个汉字。只输出对话，不加标题、说明、分析、注释或翻译。
 ```
 
 ## 5. AI 자료 수집 프로토콜
@@ -269,9 +282,11 @@ record_id,model_name,service_name,display_version,execution_date,execution_time,
 
 불리언 확인값은 `true`·`false`, 본 표본 생성 성공은 `success`, 형식 준수는 `compliant`·`noncompliant`로 기록한다. `noncompliant`는 제외 지시가 아니라 생성된 원문을 보존하면서 형식 위반을 표시하는 값이다.
 
+`record_id`는 `AI-` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 ID로 기록한다. `repetition`은 각 모델·프롬프트 셀의 서로 다른 실행 ID인 `1`, `2`, `3`만 허용한다. `raw_output_path`는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
+
 ### 5.5 72개 완료 검사
 
-다음 체크리스트는 실제 파일이 있을 때 실행한다.
+다음 체크리스트와 검증 명령은 실제 파일이 있을 때 프로젝트 루트에서 실행한다.
 
 - [ ] 두 실제 모델명이 모든 행에 기록되어 있고 모델별 행 수가 각각 36이다.
 - [ ] 12개 프롬프트마다 모델별 반복 1·2·3이 정확히 한 번씩 있다.
@@ -279,17 +294,171 @@ record_id,model_name,service_name,display_version,execution_date,execution_time,
 - [ ] 길이·형식 위반도 삭제되지 않고 준수 상태만 별도 기록되어 있다.
 - [ ] 실패 시도와 재시도 연결은 본 표본 72행과 별도의 시도 로그에서 추적된다.
 
+`AI_MANIFEST`는 검증할 실제 불변 버전 파일의 경로로 실행자가 명시적으로 설정해야 한다. 파일명은 `ai-complete-v<주버전>.<부버전>.csv` 규칙을 따라야 하며, 명령은 비버전 별칭을 추정하지 않는다.
+
 ```bash
-ai_manifest="data/manifests/ai-complete.csv"
-expected_ai=$((2 * 12 * 3))
-actual_ai=$(awk 'END {print NR > 0 ? NR - 1 : 0}' "$ai_manifest")
-printf 'expected_ai=%s actual_ai=%s\n' "$expected_ai" "$actual_ai"
-test "$expected_ai" -eq 72
-test "$actual_ai" -eq "$expected_ai"
-test "$(tail -n +2 "$ai_manifest" | cut -d, -f1 | sort | uniq -d | wc -l | tr -d ' ')" -eq 0
-test "$(tail -n +2 "$ai_manifest" | cut -d, -f2 | sort -u | wc -l | tr -d ' ')" -eq 2
-test "$(tail -n +2 "$ai_manifest" | cut -d, -f2,8,10 | sort -u | wc -l | tr -d ' ')" -eq 72
-awk -F, 'NR > 1 && ($11 != "true" || $12 != "true" || $27 != "success") {exit 1}' "$ai_manifest"
+set -eu
+: "${AI_MANIFEST:?AI_MANIFEST를 실제 버전 파일 경로로 설정하시오}"
+
+python3 - "$AI_MANIFEST" <<'PY'
+import csv
+import hashlib
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+manifest = Path(sys.argv[1])
+project_root = Path.cwd().resolve()
+allowed_prompts = {f"P{number:02d}" for number in range(1, 13)}
+allowed_runs = {"1", "2", "3"}
+required_columns = {
+    "record_id",
+    "model_name",
+    "prompt_id",
+    "repetition",
+    "new_conversation_confirmed",
+    "memory_off_confirmed",
+    "raw_output_path",
+    "raw_sha256",
+    "attempt_status",
+}
+errors = []
+
+def error(message):
+    errors.append(message)
+
+if not re.fullmatch(r"ai-complete-v[0-9]+\.[0-9]+\.csv", manifest.name):
+    error(f"invalid versioned filename: {manifest.name}")
+if not manifest.is_file():
+    error(f"manifest not found: {manifest}")
+
+rows = []
+if not errors:
+    with manifest.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, strict=True)
+        headers = reader.fieldnames or []
+        duplicate_headers = sorted(
+            header for header, count in Counter(headers).items() if count > 1
+        )
+        missing_headers = sorted(required_columns - set(headers))
+        if duplicate_headers:
+            error(f"duplicate headers: {duplicate_headers}")
+        if missing_headers:
+            error(f"missing headers: {missing_headers}")
+        rows = list(reader)
+
+if len(rows) != 72:
+    error(f"expected 72 data rows, found {len(rows)}")
+
+record_ids = set()
+raw_paths = set()
+models = set()
+cells = Counter()
+
+for line_number, row in enumerate(rows, start=2):
+    prefix = f"line {line_number}"
+    if None in row:
+        error(f"{prefix}: extra CSV fields")
+
+    record_id = (row.get("record_id") or "").strip()
+    if not re.fullmatch(r"AI-[A-Za-z0-9][A-Za-z0-9._-]*", record_id):
+        error(f"{prefix}: invalid record_id {record_id!r}")
+    elif record_id in record_ids:
+        error(f"{prefix}: duplicate record_id {record_id}")
+    record_ids.add(record_id)
+
+    model = (row.get("model_name") or "").strip()
+    if not model or model != (row.get("model_name") or ""):
+        error(f"{prefix}: model_name is empty or padded")
+    models.add(model)
+
+    prompt_id = (row.get("prompt_id") or "").strip()
+    if prompt_id not in allowed_prompts:
+        error(f"{prefix}: invalid prompt_id {prompt_id!r}")
+
+    run_id = (row.get("repetition") or "").strip()
+    if run_id not in allowed_runs:
+        error(f"{prefix}: invalid repetition {run_id!r}")
+
+    if (
+        row.get("new_conversation_confirmed") != "true"
+        or row.get("memory_off_confirmed") != "true"
+        or row.get("attempt_status") != "success"
+    ):
+        error(f"{prefix}: fresh-run or success status is invalid")
+
+    cells[(model, prompt_id, run_id)] += 1
+
+    raw_value = (row.get("raw_output_path") or "").strip()
+    raw_hash = (row.get("raw_sha256") or "").strip().lower()
+    raw_path = Path(raw_value)
+    if (
+        not raw_value
+        or raw_path.is_absolute()
+        or ".." in raw_path.parts
+        or raw_value in raw_paths
+    ):
+        error(f"{prefix}: raw_output_path is empty, unsafe, or duplicated")
+        continue
+    raw_paths.add(raw_value)
+    resolved = (project_root / raw_path).resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError:
+        error(f"{prefix}: raw_output_path escapes project root")
+        continue
+    if not resolved.is_file() or resolved.stat().st_size == 0:
+        error(f"{prefix}: raw output is missing or empty: {raw_value}")
+        continue
+    if not re.fullmatch(r"[0-9a-f]{64}", raw_hash):
+        error(f"{prefix}: invalid raw_sha256")
+        continue
+    actual_hash = hashlib.sha256(resolved.read_bytes()).hexdigest()
+    if actual_hash != raw_hash:
+        error(f"{prefix}: raw_sha256 mismatch for {raw_value}")
+
+if len(models) != 2:
+    error(f"expected 2 distinct models, found {len(models)}: {sorted(models)}")
+
+expected_cells = {
+    (model, prompt_id, run_id)
+    for model in models
+    for prompt_id in allowed_prompts
+    for run_id in allowed_runs
+}
+actual_cells = set(cells)
+missing_cells = sorted(expected_cells - actual_cells)
+unexpected_cells = sorted(actual_cells - expected_cells)
+duplicate_cells = sorted(cell for cell, count in cells.items() if count != 1)
+if missing_cells:
+    error(f"missing model/prompt/run cells: {missing_cells}")
+if unexpected_cells:
+    error(f"unexpected model/prompt/run cells: {unexpected_cells}")
+if duplicate_cells:
+    error(f"non-unique model/prompt/run cells: {duplicate_cells}")
+
+model_counts = Counter(row.get("model_name") for row in rows)
+model_prompt_counts = Counter(
+    (row.get("model_name"), row.get("prompt_id")) for row in rows
+)
+for model in models:
+    if model_counts[model] != 36:
+        error(f"model {model!r} has {model_counts[model]} rows, expected 36")
+    for prompt_id in allowed_prompts:
+        count = model_prompt_counts[(model, prompt_id)]
+        if count != 3:
+            error(f"model {model!r}/{prompt_id} has {count} rows, expected 3")
+
+if errors:
+    print("\n".join(f"ERROR {message}" for message in errors), file=sys.stderr)
+    raise SystemExit(1)
+
+print(
+    f"PASS AI manifest: rows={len(rows)} models={len(models)} "
+    f"prompts={len(allowed_prompts)} runs_per_cell=3 raw_hashes=verified"
+)
+PY
 ```
 
 검사가 실패하면 결과 분석으로 넘기지 않는다. 행 수를 맞추기 위해 가상 행이나 복제 행을 추가하지 않는다.
@@ -362,21 +531,218 @@ record_id,participant_id,prompt_id,prompt_version,presentation_order,response_da
 
 불리언 확인값은 `true`·`false`, 완료 자료의 동의 상태는 `consented`, 철회 상태는 `active`, 형식 준수는 `compliant`·`noncompliant`로 기록한다. 동의 거부·철회 자료는 완료 매니페스트가 아니라 제한 접근 동의·철회 기록에서 관리한다.
 
+`record_id`는 `HU-R` 뒤에, `participant_id`는 `HU-P` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 ID로 기록한다. `consent_record_id`는 `CONS-`로 시작하는 고유 ID를 사용하며 한 참여자의 12행에서 동일해야 한다. `raw_output_path`는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
+
 보상이 실제로 승인되고 제공되는 경우에만 별도 제한 접근 지급 기록에 `participant_id`, `compensation_form`, `compensation_amount`, `payment_date` 열을 만들고 실제 값을 기록한다.
 
 ### 6.8 36개 완료 검사
 
+다음 체크리스트와 검증 명령은 실제 파일이 있을 때 프로젝트 루트에서 실행한다.
+
+- [ ] 서로 다른 참여자 ID가 정확히 3개이고 각 참여자에 12개 프롬프트가 한 번씩 있다.
+- [ ] 각 프롬프트 ID에는 서로 다른 참여자의 응답이 정확히 3개 있다.
+- [ ] `record_id`, 참여자-프롬프트 조합, 원문 경로와 참여자별 동의 ID가 중복되지 않는다.
+- [ ] 모든 완료 행의 성인·모어 화자·무AI 작성 확인, 동의·철회 상태, 원문 경로와 SHA-256이 유효하다.
+
+`HUMAN_MANIFEST`는 검증할 실제 불변 버전 파일의 경로로 실행자가 명시적으로 설정해야 한다. 파일명은 `human-complete-v<주버전>.<부버전>.csv` 규칙을 따라야 하며, 명령은 비버전 별칭을 추정하지 않는다.
+
 ```bash
-human_manifest="data/manifests/human-complete.csv"
-expected_human=$((3 * 12))
-actual_human=$(awk 'END {print NR > 0 ? NR - 1 : 0}' "$human_manifest")
-printf 'expected_human=%s actual_human=%s\n' "$expected_human" "$actual_human"
-test "$expected_human" -eq 36
-test "$actual_human" -eq "$expected_human"
-test "$(tail -n +2 "$human_manifest" | cut -d, -f1 | sort | uniq -d | wc -l | tr -d ' ')" -eq 0
-test "$(tail -n +2 "$human_manifest" | cut -d, -f2 | sort -u | wc -l | tr -d ' ')" -eq 3
-test "$(tail -n +2 "$human_manifest" | cut -d, -f2,3 | sort -u | wc -l | tr -d ' ')" -eq 36
-awk -F, 'NR > 1 && ($7 != "true" || $8 != "true" || $9 != "true" || $11 != "consented" || $12 != "active") {exit 1}' "$human_manifest"
+set -eu
+: "${HUMAN_MANIFEST:?HUMAN_MANIFEST를 실제 버전 파일 경로로 설정하시오}"
+
+python3 - "$HUMAN_MANIFEST" <<'PY'
+import csv
+import hashlib
+import re
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+manifest = Path(sys.argv[1])
+project_root = Path.cwd().resolve()
+allowed_prompts = {f"P{number:02d}" for number in range(1, 13)}
+required_columns = {
+    "record_id",
+    "participant_id",
+    "prompt_id",
+    "presentation_order",
+    "adult_confirmed",
+    "native_speaker_confirmed",
+    "no_ai_attestation",
+    "consent_record_id",
+    "consent_status",
+    "withdrawal_status",
+    "raw_output_path",
+    "raw_sha256",
+}
+errors = []
+
+def error(message):
+    errors.append(message)
+
+if not re.fullmatch(r"human-complete-v[0-9]+\.[0-9]+\.csv", manifest.name):
+    error(f"invalid versioned filename: {manifest.name}")
+if not manifest.is_file():
+    error(f"manifest not found: {manifest}")
+
+rows = []
+if not errors:
+    with manifest.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, strict=True)
+        headers = reader.fieldnames or []
+        duplicate_headers = sorted(
+            header for header, count in Counter(headers).items() if count > 1
+        )
+        missing_headers = sorted(required_columns - set(headers))
+        if duplicate_headers:
+            error(f"duplicate headers: {duplicate_headers}")
+        if missing_headers:
+            error(f"missing headers: {missing_headers}")
+        rows = list(reader)
+
+if len(rows) != 36:
+    error(f"expected 36 data rows, found {len(rows)}")
+
+record_ids = set()
+raw_paths = set()
+participants = set()
+participant_prompt_cells = Counter()
+participant_orders = defaultdict(set)
+participant_consents = defaultdict(set)
+
+for line_number, row in enumerate(rows, start=2):
+    prefix = f"line {line_number}"
+    if None in row:
+        error(f"{prefix}: extra CSV fields")
+
+    record_id = (row.get("record_id") or "").strip()
+    if not re.fullmatch(r"HU-R[A-Za-z0-9][A-Za-z0-9._-]*", record_id):
+        error(f"{prefix}: invalid record_id {record_id!r}")
+    elif record_id in record_ids:
+        error(f"{prefix}: duplicate record_id {record_id}")
+    record_ids.add(record_id)
+
+    participant_id = (row.get("participant_id") or "").strip()
+    if not re.fullmatch(r"HU-P[A-Za-z0-9][A-Za-z0-9._-]*", participant_id):
+        error(f"{prefix}: invalid participant_id {participant_id!r}")
+    participants.add(participant_id)
+
+    prompt_id = (row.get("prompt_id") or "").strip()
+    if prompt_id not in allowed_prompts:
+        error(f"{prefix}: invalid prompt_id {prompt_id!r}")
+    participant_prompt_cells[(participant_id, prompt_id)] += 1
+
+    order = (row.get("presentation_order") or "").strip()
+    if order not in {str(number) for number in range(1, 13)}:
+        error(f"{prefix}: invalid presentation_order {order!r}")
+    participant_orders[participant_id].add(order)
+
+    consent_id = (row.get("consent_record_id") or "").strip()
+    if not re.fullmatch(r"CONS-[A-Za-z0-9][A-Za-z0-9._-]*", consent_id):
+        error(f"{prefix}: invalid consent_record_id {consent_id!r}")
+    participant_consents[participant_id].add(consent_id)
+
+    if (
+        row.get("adult_confirmed") != "true"
+        or row.get("native_speaker_confirmed") != "true"
+        or row.get("no_ai_attestation") != "true"
+        or row.get("consent_status") != "consented"
+        or row.get("withdrawal_status") != "active"
+    ):
+        error(f"{prefix}: eligibility, consent, or withdrawal status is invalid")
+
+    raw_value = (row.get("raw_output_path") or "").strip()
+    raw_hash = (row.get("raw_sha256") or "").strip().lower()
+    raw_path = Path(raw_value)
+    if (
+        not raw_value
+        or raw_path.is_absolute()
+        or ".." in raw_path.parts
+        or raw_value in raw_paths
+    ):
+        error(f"{prefix}: raw_output_path is empty, unsafe, or duplicated")
+        continue
+    raw_paths.add(raw_value)
+    resolved = (project_root / raw_path).resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError:
+        error(f"{prefix}: raw_output_path escapes project root")
+        continue
+    if not resolved.is_file() or resolved.stat().st_size == 0:
+        error(f"{prefix}: raw output is missing or empty: {raw_value}")
+        continue
+    if not re.fullmatch(r"[0-9a-f]{64}", raw_hash):
+        error(f"{prefix}: invalid raw_sha256")
+        continue
+    actual_hash = hashlib.sha256(resolved.read_bytes()).hexdigest()
+    if actual_hash != raw_hash:
+        error(f"{prefix}: raw_sha256 mismatch for {raw_value}")
+
+if len(participants) != 3:
+    error(
+        f"expected 3 distinct participants, found "
+        f"{len(participants)}: {sorted(participants)}"
+    )
+
+expected_cells = {
+    (participant_id, prompt_id)
+    for participant_id in participants
+    for prompt_id in allowed_prompts
+}
+actual_cells = set(participant_prompt_cells)
+missing_cells = sorted(expected_cells - actual_cells)
+unexpected_cells = sorted(actual_cells - expected_cells)
+duplicate_cells = sorted(
+    cell for cell, count in participant_prompt_cells.items() if count != 1
+)
+if missing_cells:
+    error(f"missing participant/prompt cells: {missing_cells}")
+if unexpected_cells:
+    error(f"unexpected participant/prompt cells: {unexpected_cells}")
+if duplicate_cells:
+    error(f"non-unique participant/prompt cells: {duplicate_cells}")
+
+participant_counts = Counter(row.get("participant_id") for row in rows)
+prompt_counts = Counter(row.get("prompt_id") for row in rows)
+for participant_id in participants:
+    if participant_counts[participant_id] != 12:
+        error(
+            f"participant {participant_id!r} has "
+            f"{participant_counts[participant_id]} rows, expected 12"
+        )
+    if participant_orders[participant_id] != {
+        str(number) for number in range(1, 13)
+    }:
+        error(f"participant {participant_id!r} lacks unique orders 1-12")
+    if len(participant_consents[participant_id]) != 1:
+        error(f"participant {participant_id!r} must have one consent_record_id")
+
+for prompt_id in allowed_prompts:
+    if prompt_counts[prompt_id] != 3:
+        error(f"{prompt_id} has {prompt_counts[prompt_id]} rows, expected 3")
+
+consent_owners = defaultdict(set)
+for participant_id, consent_ids in participant_consents.items():
+    for consent_id in consent_ids:
+        consent_owners[consent_id].add(participant_id)
+shared_consents = {
+    consent_id: sorted(owner_ids)
+    for consent_id, owner_ids in consent_owners.items()
+    if len(owner_ids) != 1
+}
+if shared_consents:
+    error(f"consent_record_id shared across participants: {shared_consents}")
+
+if errors:
+    print("\n".join(f"ERROR {message}" for message in errors), file=sys.stderr)
+    raise SystemExit(1)
+
+print(
+    f"PASS human manifest: rows={len(rows)} participants={len(participants)} "
+    f"prompts={len(allowed_prompts)} responses_per_prompt=3 raw_hashes=verified"
+)
+PY
 ```
 
 36행이 있더라도 성인·모어 화자·무AI 작성·동의 상태와 원문 연결이 확인되지 않으면 완료로 승인하지 않는다.
@@ -655,10 +1021,13 @@ data/
 - 블라인드 사본: `BL_<blind_item_id>.txt`
 - 평가자 파일: `coding_<rater_id>_<codebook_version>.csv`
 - 협의 파일: `consensus_<codebook_version>.csv`
-- 매니페스트: `ai-complete_<version>.csv`, `human-complete_<version>.csv`
+- AI 매니페스트: `ai-complete-v<주버전>.<부버전>.csv`
+- 인간 매니페스트: `human-complete-v<주버전>.<부버전>.csv`
 - 감사 로그: `audit-events_<version>.jsonl`
 
 파일명에는 실제 모델명, 참여자 특성, 출처 유형이나 관계 변이를 드러내는 문자열을 넣지 않는다. `record_id`와 `blind_item_id` 대응은 제한 키에서만 확인한다.
+
+매니페스트 검증은 “최신” 파일을 자동 탐색하거나 `ai-complete.csv`·`human-complete.csv` 같은 가변 별칭을 사용하지 않는다. 실행자는 검증·인계할 실제 버전 파일을 각각 `AI_MANIFEST`와 `HUMAN_MANIFEST` 환경 변수에 명시한다. 5.5와 6.8의 모든 검증 명령은 이 두 변수만 읽으며 파일명 버전 규칙도 검사한다. 감사 로그에는 환경 변수에 지정한 경로, 파일 SHA-256, 검증 시각과 검증 명령 버전을 기록한다.
 
 ### 11.3 원문 불변성과 버전 관리
 
@@ -666,7 +1035,7 @@ data/
 2. 오탈자, 비식별화 또는 형식 정규화가 필요해도 원문을 덮어쓰지 않는다. 새 파생 파일과 변환 로그를 만들고 부모 해시를 기록한다.
 3. AI 출력은 실패 시도까지 삭제하지 않고 시도 로그에 보존한다.
 4. 인간 원문은 내용 변경 금지 원칙을 따르되, 참여자의 승인된 철회·삭제 권리가 불변성보다 우선한다.
-5. 프로토콜, 프롬프트, 코드북, 분석 코드와 매니페스트는 버전 번호와 변경 이유를 가진다. 결과를 본 뒤 과거 버전을 조용히 교체하지 않는다.
+5. 프로토콜, 프롬프트, 코드북, 분석 코드와 매니페스트는 버전 번호와 변경 이유를 가진다. 새 매니페스트 버전을 만들 때 이전 버전을 읽기 전용으로 보존하며, 결과를 본 뒤 과거 버전을 조용히 교체하지 않는다.
 6. 모든 분석 산출물은 입력 파일 해시, 코드 버전, 실행 시각과 담당자를 기록한다.
 
 ### 11.4 감사 추적
