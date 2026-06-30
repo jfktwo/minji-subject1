@@ -263,9 +263,9 @@
 ### 5.3 각 실행 절차
 
 1. 브라우저·API·앱에서 새 대화를 열고 이전 대화 기록과 메모리 기능을 사용하지 않는다.
-2. 접근 가능한 시스템 프롬프트와 사용자 프롬프트를 원문 그대로 기록한다. 시스템 프롬프트가 공개되지 않으면 수집 시 실제 상태를 `서비스에서 미제공`으로 기록한다.
+2. 접근 가능한 시스템 프롬프트와 사용자 프롬프트를 원문 그대로 별도 UTF-8 파일에 기록하고 각 경로와 SHA-256을 매니페스트에 연결한다. 시스템 프롬프트가 서비스에서 공개되지 않으면 실제 파일에 `SERVICE_NOT_EXPOSED`만 기록하고 해시를 계산한다. 사용자 프롬프트에는 불가용 표지를 사용할 수 없다.
 3. 온도, top-p, seed, 최대 출력 길이 등 제어 가능한 설정은 두 모델과 모든 실행에서 가능한 한 동일하게 고정한다.
-4. 서비스가 제어하지 못하게 하는 설정은 실제 인터페이스 상태와 함께 `서비스에서 미제공` 또는 `사용자 제어 불가`로 기록한다. 빈칸으로 남겨 제어된 것처럼 보이게 하지 않는다.
+4. 서비스가 제어하지 못하게 하는 생성 설정에만 `SERVICE_NOT_EXPOSED` 또는 `USER_CONTROL_UNAVAILABLE`을 기록하고 `uncontrolled_settings_note`에 실제 사유를 쓴다. 이 두 표지는 모델·서비스·버전·실행 일시·프롬프트 버전·파일 경로·해시·수집자 ID 같은 provenance 필드에 사용할 수 없다.
 5. 동일한 동결 사용자 프롬프트를 붙여 넣고 한 번만 생성한다. “더 자연스럽게”, “길이에 맞게” 같은 후속 수정 지시를 보내지 않는다.
 6. 모델명, 서비스, 표시 버전, 날짜, 시각, 시간대, 시스템 프롬프트, 사용자 프롬프트, 설정, 반복 번호와 원문 출력을 기록한다.
 7. 길이·형식·내용이 기대와 달라도 생성된 출력은 원문 그대로 본 표본에 포함하고 준수 여부를 별도 열에 기록한다. 더 나은 출력으로 교체하지 않는다.
@@ -277,12 +277,23 @@
 아래는 헤더만 있는 스키마다. 가상 행을 넣지 않는다. 수집 시 실제 값을 새 행에 기록한다. 원문 본문은 CSV가 아니라 `raw_output_path`가 가리키는 UTF-8 텍스트 파일에 저장한다.
 
 ```csv
-record_id,model_name,service_name,display_version,execution_date,execution_time,timezone,prompt_id,prompt_version,repetition,new_conversation_confirmed,memory_off_confirmed,temperature,top_p,seed,max_output_setting,uncontrolled_settings_note,system_prompt_exact_path,system_prompt_sha256,user_prompt_exact_path,user_prompt_sha256,raw_output_path,raw_sha256,turn_count,char_count,format_compliance,attempt_status,retry_parent_id,collector_id
+record_id,model_name,service_name,display_version,execution_date,execution_time,timezone,prompt_id,prompt_version,repetition,new_conversation_confirmed,memory_off_confirmed,temperature,top_p,seed,max_output_setting,uncontrolled_settings_note,system_prompt_exact_path,system_prompt_sha256,user_prompt_exact_path,user_prompt_sha256,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,format_compliance,attempt_status,retry_parent_id,collector_id
 ```
 
 불리언 확인값은 `true`·`false`, 본 표본 생성 성공은 `success`, 형식 준수는 `compliant`·`noncompliant`로 기록한다. `noncompliant`는 제외 지시가 아니라 생성된 원문을 보존하면서 형식 위반을 표시하는 값이다.
 
-`record_id`는 `AI-` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 ID로 기록한다. `repetition`은 각 모델·프롬프트 셀의 서로 다른 실행 ID인 `1`, `2`, `3`만 허용한다. `raw_output_path`는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
+`record_id`는 `AI-` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 ID로 기록한다. `collector_id`는 같은 문자 집합을 쓰는 `COL-` 시작 ID다. `repetition`은 각 모델·프롬프트 셀의 서로 다른 실행 ID인 `1`, `2`, `3`만 허용한다. 날짜와 시각은 각각 `YYYY-MM-DD`, `HH:MM:SS`, 프롬프트 버전은 `v<주버전>.<부버전>` 형식으로 기록한다. 모든 파일 경로는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
+
+생성 설정의 허용값은 다음과 같다.
+
+- `temperature`: 0 이상의 숫자 또는 허용 불가용 표지
+- `top_p`: 0 초과 1 이하의 숫자 또는 허용 불가용 표지
+- `seed`: 0 이상의 정수 또는 허용 불가용 표지
+- `max_output_setting`: 1 이상의 정수 또는 허용 불가용 표지
+- 허용 불가용 표지: `SERVICE_NOT_EXPOSED`, `USER_CONTROL_UNAVAILABLE`
+- 불가용 표지를 하나라도 쓰면 `uncontrolled_settings_note`에 해당 필드명과 구체적 사유를 기록한다. 모든 설정이 실제 값이면 이 열에 `NONE`을 기록한다.
+
+`turn_count`는 UTF-8 원문을 줄 단위로 나눈 뒤 공백만 있는 줄을 제외한 줄 수다. `char_count`는 원문에서 CJK Unified Ideographs 및 Extension A·Compatibility 범위에 속하는 한자 코드포인트 수다. `dialogue_only_confirmed`는 모든 비어 있지 않은 줄이 `林安：`, `林安:`, `陈宁：`, `陈宁:` 중 하나로 시작하고 뒤에 발화 내용이 있을 때만 `true`다. 검증기는 원문에서 세 값을 다시 계산해 기록값과 대조한다. 세 조건이 `4∼6턴`, `150∼250자`, `dialogue_only_confirmed=true`를 모두 만족할 때만 `format_compliance=compliant`이며, 나머지는 원문을 보존한 채 `noncompliant`로 기록한다.
 
 ### 5.5 72개 완료 검사
 
@@ -290,7 +301,9 @@ record_id,model_name,service_name,display_version,execution_date,execution_time,
 
 - [ ] 두 실제 모델명이 모든 행에 기록되어 있고 모델별 행 수가 각각 36이다.
 - [ ] 12개 프롬프트마다 모델별 반복 1·2·3이 정확히 한 번씩 있다.
-- [ ] 모든 성공 표본에 새 대화, 원문 경로와 SHA-256이 기록되어 있다.
+- [ ] 모든 성공 표본에 서비스·버전·실행 일시·프롬프트 버전·수집자와 시스템·사용자·출력 원문의 경로·SHA-256이 기록되어 있다.
+- [ ] 네 생성 설정은 실제 값 또는 허용된 불가용 표지를 가지며 불가용 사유가 기록되어 있다.
+- [ ] 실제 턴 수·문자 수·대화문 전용 여부와 `format_compliance`가 서로 일치한다.
 - [ ] 길이·형식 위반도 삭제되지 않고 준수 상태만 별도 기록되어 있다.
 - [ ] 실패 시도와 재시도 연결은 본 표본 72행과 별도의 시도 로그에서 추적된다.
 
@@ -303,30 +316,188 @@ set -eu
 python3 - "$AI_MANIFEST" <<'PY'
 import csv
 import hashlib
+import math
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
+from datetime import date, time
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 manifest = Path(sys.argv[1])
 project_root = Path.cwd().resolve()
 allowed_prompts = {f"P{number:02d}" for number in range(1, 13)}
 allowed_runs = {"1", "2", "3"}
+unavailable_markers = {"SERVICE_NOT_EXPOSED", "USER_CONTROL_UNAVAILABLE"}
+invalid_provenance_markers = unavailable_markers | {
+    "NONE",
+    "N/A",
+    "NA",
+    "UNKNOWN",
+    "UNAVAILABLE",
+}
 required_columns = {
     "record_id",
     "model_name",
+    "service_name",
+    "display_version",
+    "execution_date",
+    "execution_time",
+    "timezone",
     "prompt_id",
+    "prompt_version",
     "repetition",
     "new_conversation_confirmed",
     "memory_off_confirmed",
+    "temperature",
+    "top_p",
+    "seed",
+    "max_output_setting",
+    "uncontrolled_settings_note",
+    "system_prompt_exact_path",
+    "system_prompt_sha256",
+    "user_prompt_exact_path",
+    "user_prompt_sha256",
     "raw_output_path",
     "raw_sha256",
+    "turn_count",
+    "char_count",
+    "dialogue_only_confirmed",
+    "format_compliance",
     "attempt_status",
+    "retry_parent_id",
+    "collector_id",
 }
 errors = []
 
 def error(message):
     errors.append(message)
+
+def required_provenance(row, field, prefix, pattern=None):
+    raw_value = row.get(field) or ""
+    value = raw_value.strip()
+    if not value or value != raw_value or value in invalid_provenance_markers:
+        error(f"{prefix}: {field} is blank, padded, or uses an unavailable marker")
+        return value
+    if pattern and not re.fullmatch(pattern, value):
+        error(f"{prefix}: invalid {field} {value!r}")
+    return value
+
+def validate_date(value, field, prefix):
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        error(f"{prefix}: invalid {field} {value!r}")
+        return
+    if parsed.isoformat() != value:
+        error(f"{prefix}: {field} must use YYYY-MM-DD")
+
+def validate_time(value, field, prefix):
+    if not re.fullmatch(r"[0-9]{2}:[0-9]{2}:[0-9]{2}", value):
+        error(f"{prefix}: {field} must use HH:MM:SS")
+        return
+    try:
+        time.fromisoformat(value)
+    except ValueError:
+        error(f"{prefix}: invalid {field} {value!r}")
+
+def validate_artifact(
+    row,
+    path_field,
+    hash_field,
+    prefix,
+    *,
+    allow_empty=False,
+    allowed_content_markers=frozenset(),
+    unique_paths=None,
+):
+    path_value = required_provenance(
+        row, path_field, prefix, r"[A-Za-z0-9._/-]+"
+    )
+    hash_value = required_provenance(
+        row, hash_field, prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    artifact_path = Path(path_value)
+    if artifact_path.is_absolute() or ".." in artifact_path.parts:
+        error(f"{prefix}: {path_field} is unsafe")
+        return None
+    if unique_paths is not None:
+        if path_value in unique_paths:
+            error(f"{prefix}: duplicate {path_field} {path_value!r}")
+        unique_paths.add(path_value)
+    resolved = (project_root / artifact_path).resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError:
+        error(f"{prefix}: {path_field} escapes project root")
+        return None
+    if not resolved.is_file():
+        error(f"{prefix}: artifact not found for {path_field}: {path_value}")
+        return None
+    payload = resolved.read_bytes()
+    if not payload and not allow_empty:
+        error(f"{prefix}: artifact is empty for {path_field}")
+    actual_hash = hashlib.sha256(payload).hexdigest()
+    if hash_value and actual_hash != hash_value:
+        error(f"{prefix}: {hash_field} mismatch for {path_value}")
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        error(f"{prefix}: {path_field} is not UTF-8")
+        return None
+    marker = text.strip()
+    if marker in unavailable_markers and marker not in allowed_content_markers:
+        error(f"{prefix}: unavailable marker not allowed in {path_field}")
+    return marker
+
+def validate_setting(row, field, prefix, validator):
+    raw_value = row.get(field) or ""
+    value = raw_value.strip()
+    if value in unavailable_markers:
+        return value
+    if not value or value != raw_value:
+        error(f"{prefix}: {field} is blank or padded")
+        return None
+    try:
+        valid = validator(value)
+    except ValueError:
+        valid = False
+    if not valid:
+        error(f"{prefix}: invalid {field} {value!r}")
+    return None
+
+def nonnegative_float(value):
+    number = float(value)
+    return math.isfinite(number) and number >= 0
+
+def unit_float(value):
+    number = float(value)
+    return math.isfinite(number) and 0 < number <= 1
+
+def nonnegative_integer(value):
+    return re.fullmatch(r"[0-9]+", value) is not None
+
+def positive_integer(value):
+    return re.fullmatch(r"[1-9][0-9]*", value) is not None
+
+def parse_count(row, field, prefix):
+    value = row.get(field) or ""
+    if not re.fullmatch(r"[0-9]+", value):
+        error(f"{prefix}: invalid {field} {value!r}")
+        return 0
+    return int(value)
+
+def derive_format(text):
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    turn_count = len(lines)
+    char_count = len(
+        re.findall(r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]", text)
+    )
+    dialogue_only = bool(lines) and all(
+        re.fullmatch(r"(?:林安|陈宁)[：:].+", line) is not None
+        for line in lines
+    )
+    return turn_count, char_count, dialogue_only
 
 if not re.fullmatch(r"ai-complete-v[0-9]+\.[0-9]+\.csv", manifest.name):
     error(f"invalid versioned filename: {manifest.name}")
@@ -355,6 +526,9 @@ record_ids = set()
 raw_paths = set()
 models = set()
 cells = Counter()
+prompt_versions = set()
+model_provenance = defaultdict(set)
+user_prompt_artifacts = defaultdict(set)
 
 for line_number, row in enumerate(rows, start=2):
     prefix = f"line {line_number}"
@@ -368,18 +542,37 @@ for line_number, row in enumerate(rows, start=2):
         error(f"{prefix}: duplicate record_id {record_id}")
     record_ids.add(record_id)
 
-    model = (row.get("model_name") or "").strip()
-    if not model or model != (row.get("model_name") or ""):
-        error(f"{prefix}: model_name is empty or padded")
+    model = required_provenance(row, "model_name", prefix)
+    service = required_provenance(row, "service_name", prefix)
+    display_version = required_provenance(row, "display_version", prefix)
+    execution_date = required_provenance(row, "execution_date", prefix)
+    execution_time = required_provenance(row, "execution_time", prefix)
+    timezone = required_provenance(row, "timezone", prefix)
+    validate_date(execution_date, "execution_date", prefix)
+    validate_time(execution_time, "execution_time", prefix)
+    try:
+        ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        error(f"{prefix}: invalid timezone {timezone!r}")
     models.add(model)
+    model_provenance[model].add((service, display_version))
 
     prompt_id = (row.get("prompt_id") or "").strip()
     if prompt_id not in allowed_prompts:
         error(f"{prefix}: invalid prompt_id {prompt_id!r}")
 
+    prompt_version = required_provenance(
+        row, "prompt_version", prefix, r"v[0-9]+\.[0-9]+"
+    )
+    prompt_versions.add(prompt_version)
+
     run_id = (row.get("repetition") or "").strip()
     if run_id not in allowed_runs:
         error(f"{prefix}: invalid repetition {run_id!r}")
+
+    required_provenance(
+        row, "collector_id", prefix, r"COL-[A-Za-z0-9][A-Za-z0-9._-]*"
+    )
 
     if (
         row.get("new_conversation_confirmed") != "true"
@@ -390,36 +583,117 @@ for line_number, row in enumerate(rows, start=2):
 
     cells[(model, prompt_id, run_id)] += 1
 
-    raw_value = (row.get("raw_output_path") or "").strip()
-    raw_hash = (row.get("raw_sha256") or "").strip().lower()
-    raw_path = Path(raw_value)
+    setting_markers = {
+        field: validate_setting(row, field, prefix, validator)
+        for field, validator in {
+            "temperature": nonnegative_float,
+            "top_p": unit_float,
+            "seed": nonnegative_integer,
+            "max_output_setting": positive_integer,
+        }.items()
+    }
+
+    system_marker = validate_artifact(
+        row,
+        "system_prompt_exact_path",
+        "system_prompt_sha256",
+        prefix,
+        allow_empty=True,
+        allowed_content_markers={"SERVICE_NOT_EXPOSED"},
+    )
+    user_prompt_marker = validate_artifact(
+        row,
+        "user_prompt_exact_path",
+        "user_prompt_sha256",
+        prefix,
+    )
+    user_prompt_artifacts[prompt_id].add(
+        (
+            prompt_version,
+            row.get("user_prompt_exact_path"),
+            (row.get("user_prompt_sha256") or "").lower(),
+        )
+    )
+
+    unavailable_fields = {
+        field for field, marker in setting_markers.items() if marker
+    }
+    if system_marker == "SERVICE_NOT_EXPOSED":
+        unavailable_fields.add("system_prompt")
+    note = (row.get("uncontrolled_settings_note") or "").strip()
     if (
-        not raw_value
-        or raw_path.is_absolute()
-        or ".." in raw_path.parts
-        or raw_value in raw_paths
+        not note
+        or note != (row.get("uncontrolled_settings_note") or "")
+        or note in unavailable_markers
     ):
-        error(f"{prefix}: raw_output_path is empty, unsafe, or duplicated")
-        continue
-    raw_paths.add(raw_value)
-    resolved = (project_root / raw_path).resolve()
-    try:
-        resolved.relative_to(project_root)
-    except ValueError:
-        error(f"{prefix}: raw_output_path escapes project root")
-        continue
-    if not resolved.is_file() or resolved.stat().st_size == 0:
-        error(f"{prefix}: raw output is missing or empty: {raw_value}")
-        continue
-    if not re.fullmatch(r"[0-9a-f]{64}", raw_hash):
-        error(f"{prefix}: invalid raw_sha256")
-        continue
-    actual_hash = hashlib.sha256(resolved.read_bytes()).hexdigest()
-    if actual_hash != raw_hash:
-        error(f"{prefix}: raw_sha256 mismatch for {raw_value}")
+        error(f"{prefix}: invalid uncontrolled_settings_note")
+    elif unavailable_fields and (
+        note == "NONE"
+        or len(note) < 10
+        or any(field not in note for field in unavailable_fields)
+    ):
+        error(
+            f"{prefix}: unavailable fields require a field-specific note: "
+            f"{sorted(unavailable_fields)}"
+        )
+    elif not unavailable_fields and note != "NONE":
+        error(f"{prefix}: controlled settings require note NONE")
+
+    raw_text = validate_artifact(
+        row,
+        "raw_output_path",
+        "raw_sha256",
+        prefix,
+        unique_paths=raw_paths,
+    )
+
+    turn_count = parse_count(row, "turn_count", prefix)
+    char_count = parse_count(row, "char_count", prefix)
+    dialogue_only = row.get("dialogue_only_confirmed")
+    if dialogue_only not in {"true", "false"}:
+        error(f"{prefix}: invalid dialogue_only_confirmed {dialogue_only!r}")
+    derived_turns, derived_chars, derived_dialogue_only = derive_format(
+        raw_text or ""
+    )
+    if turn_count != derived_turns:
+        error(
+            f"{prefix}: turn_count {turn_count} does not match raw "
+            f"value {derived_turns}"
+        )
+    if char_count != derived_chars:
+        error(
+            f"{prefix}: char_count {char_count} does not match raw "
+            f"value {derived_chars}"
+        )
+    if dialogue_only in {"true", "false"} and (
+        (dialogue_only == "true") != derived_dialogue_only
+    ):
+        error(f"{prefix}: dialogue_only_confirmed disagrees with raw output")
+    expected_compliance = (
+        4 <= turn_count <= 6
+        and 150 <= char_count <= 250
+        and dialogue_only == "true"
+    )
+    format_compliance = row.get("format_compliance")
+    if format_compliance not in {"compliant", "noncompliant"}:
+        error(f"{prefix}: invalid format_compliance {format_compliance!r}")
+    elif (format_compliance == "compliant") != expected_compliance:
+        error(f"{prefix}: format_compliance disagrees with recorded counts")
 
 if len(models) != 2:
     error(f"expected 2 distinct models, found {len(models)}: {sorted(models)}")
+if len(prompt_versions) != 1:
+    error(
+        f"expected one prompt_version, found "
+        f"{len(prompt_versions)}: {sorted(prompt_versions)}"
+    )
+for model, provenance_values in model_provenance.items():
+    if len(provenance_values) != 1:
+        error(f"model {model!r} has inconsistent service/version metadata")
+for prompt_id in allowed_prompts:
+    artifacts = user_prompt_artifacts[prompt_id]
+    if len(artifacts) != 1:
+        error(f"{prompt_id} has inconsistent user prompt artifact metadata")
 
 expected_cells = {
     (model, prompt_id, run_id)
@@ -456,7 +730,8 @@ if errors:
 
 print(
     f"PASS AI manifest: rows={len(rows)} models={len(models)} "
-    f"prompts={len(allowed_prompts)} runs_per_cell=3 raw_hashes=verified"
+    f"prompts={len(allowed_prompts)} runs_per_cell=3 "
+    f"metadata=complete prompt_and_raw_hashes=verified"
 )
 PY
 ```
@@ -526,12 +801,16 @@ PY
 아래 스키마에는 가상 행을 넣지 않는다. 수집 시 실제 값을 새 행에 기록한다.
 
 ```csv
-record_id,participant_id,prompt_id,prompt_version,presentation_order,response_date,adult_confirmed,native_speaker_confirmed,no_ai_attestation,consent_record_id,consent_status,withdrawal_status,age_band,education_background_category,primary_mandarin_use_region,other_language_background_category,raw_output_path,raw_sha256,turn_count,char_count,format_compliance,operator_id
+record_id,participant_id,prompt_id,prompt_version,presentation_order,response_date,adult_confirmed,native_speaker_confirmed,no_ai_attestation,consent_record_id,consent_status,withdrawal_status,age_band,education_background_category,primary_mandarin_use_region,other_language_background_category,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,format_compliance,operator_id
 ```
 
 불리언 확인값은 `true`·`false`, 완료 자료의 동의 상태는 `consented`, 철회 상태는 `active`, 형식 준수는 `compliant`·`noncompliant`로 기록한다. 동의 거부·철회 자료는 완료 매니페스트가 아니라 제한 접근 동의·철회 기록에서 관리한다.
 
-`record_id`는 `HU-R` 뒤에, `participant_id`는 `HU-P` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 ID로 기록한다. `consent_record_id`는 `CONS-`로 시작하는 고유 ID를 사용하며 한 참여자의 12행에서 동일해야 한다. `raw_output_path`는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
+`record_id`는 `HU-R` 뒤에, `participant_id`는 `HU-P` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 ID로 기록한다. `consent_record_id`는 `CONS-`, 수집 운영자 ID는 `OP-`로 시작하는 고유 ID를 사용한다. 한 참여자의 12행에는 동일한 동의 ID와 동일한 익명 인구통계 범주를 기록한다. 프롬프트 버전은 `v<주버전>.<부버전>`, 응답 날짜는 `YYYY-MM-DD` 형식이다. `raw_output_path`는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
+
+익명 인구통계 범주는 `AGE-`, `EDU-`, `REGION-`, `LANG-` 뒤에 영문자·숫자·마침표·밑줄·하이픈을 붙인 코드로 기록한다. 함께 사용하는 다른 언어가 없다고 실제 확인한 경우에만 `other_language_background_category`에 `NONE_DECLARED`를 쓸 수 있다. 이 범주와 프롬프트 버전·날짜·운영자 ID에는 AI용 불가용 표지를 사용할 수 없다.
+
+`turn_count`, `char_count`, `dialogue_only_confirmed`, `format_compliance`의 기록·일치 규칙은 AI 매니페스트와 같다. 형식 위반 인간 응답도 수정·삭제하지 않고 실제 수치와 `noncompliant` 상태로 보존한다.
 
 보상이 실제로 승인되고 제공되는 경우에만 별도 제한 접근 지급 기록에 `participant_id`, `compensation_form`, `compensation_amount`, `payment_date` 열을 만들고 실제 값을 기록한다.
 
@@ -542,7 +821,9 @@ record_id,participant_id,prompt_id,prompt_version,presentation_order,response_da
 - [ ] 서로 다른 참여자 ID가 정확히 3개이고 각 참여자에 12개 프롬프트가 한 번씩 있다.
 - [ ] 각 프롬프트 ID에는 서로 다른 참여자의 응답이 정확히 3개 있다.
 - [ ] `record_id`, 참여자-프롬프트 조합, 원문 경로와 참여자별 동의 ID가 중복되지 않는다.
+- [ ] 모든 완료 행의 프롬프트 버전·응답 날짜·익명 인구통계·운영자 ID가 유효하다.
 - [ ] 모든 완료 행의 성인·모어 화자·무AI 작성 확인, 동의·철회 상태, 원문 경로와 SHA-256이 유효하다.
+- [ ] 실제 턴 수·문자 수·대화문 전용 여부와 `format_compliance`가 서로 일치한다.
 
 `HUMAN_MANIFEST`는 검증할 실제 불변 버전 파일의 경로로 실행자가 명시적으로 설정해야 한다. 파일명은 `human-complete-v<주버전>.<부버전>.csv` 규칙을 따라야 하며, 명령은 비버전 별칭을 추정하지 않는다.
 
@@ -556,29 +837,123 @@ import hashlib
 import re
 import sys
 from collections import Counter, defaultdict
+from datetime import date
 from pathlib import Path
 
 manifest = Path(sys.argv[1])
 project_root = Path.cwd().resolve()
 allowed_prompts = {f"P{number:02d}" for number in range(1, 13)}
+unavailable_markers = {"SERVICE_NOT_EXPOSED", "USER_CONTROL_UNAVAILABLE"}
+invalid_provenance_markers = unavailable_markers | {
+    "NONE",
+    "N/A",
+    "NA",
+    "UNKNOWN",
+    "UNAVAILABLE",
+}
 required_columns = {
     "record_id",
     "participant_id",
     "prompt_id",
+    "prompt_version",
     "presentation_order",
+    "response_date",
     "adult_confirmed",
     "native_speaker_confirmed",
     "no_ai_attestation",
     "consent_record_id",
     "consent_status",
     "withdrawal_status",
+    "age_band",
+    "education_background_category",
+    "primary_mandarin_use_region",
+    "other_language_background_category",
     "raw_output_path",
     "raw_sha256",
+    "turn_count",
+    "char_count",
+    "dialogue_only_confirmed",
+    "format_compliance",
+    "operator_id",
 }
 errors = []
 
 def error(message):
     errors.append(message)
+
+def required_provenance(row, field, prefix, pattern=None):
+    raw_value = row.get(field) or ""
+    value = raw_value.strip()
+    if not value or value != raw_value or value in invalid_provenance_markers:
+        error(f"{prefix}: {field} is blank, padded, or uses an unavailable marker")
+        return value
+    if pattern and not re.fullmatch(pattern, value):
+        error(f"{prefix}: invalid {field} {value!r}")
+    return value
+
+def validate_date(value, field, prefix):
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        error(f"{prefix}: invalid {field} {value!r}")
+        return
+    if parsed.isoformat() != value:
+        error(f"{prefix}: {field} must use YYYY-MM-DD")
+
+def validate_raw_artifact(row, prefix, unique_paths):
+    path_value = required_provenance(
+        row, "raw_output_path", prefix, r"[A-Za-z0-9._/-]+"
+    )
+    hash_value = required_provenance(
+        row, "raw_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    raw_path = Path(path_value)
+    if raw_path.is_absolute() or ".." in raw_path.parts:
+        error(f"{prefix}: raw_output_path is unsafe")
+        return
+    if path_value in unique_paths:
+        error(f"{prefix}: duplicate raw_output_path {path_value!r}")
+    unique_paths.add(path_value)
+    resolved = (project_root / raw_path).resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError:
+        error(f"{prefix}: raw_output_path escapes project root")
+        return
+    if not resolved.is_file():
+        error(f"{prefix}: raw output not found: {path_value}")
+        return ""
+    payload = resolved.read_bytes()
+    if not payload:
+        error(f"{prefix}: raw output is empty: {path_value}")
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        error(f"{prefix}: raw output is not UTF-8: {path_value}")
+        return ""
+    actual_hash = hashlib.sha256(payload).hexdigest()
+    if hash_value and actual_hash != hash_value:
+        error(f"{prefix}: raw_sha256 mismatch for {path_value}")
+    return text
+
+def parse_count(row, field, prefix):
+    value = row.get(field) or ""
+    if not re.fullmatch(r"[0-9]+", value):
+        error(f"{prefix}: invalid {field} {value!r}")
+        return 0
+    return int(value)
+
+def derive_format(text):
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    turn_count = len(lines)
+    char_count = len(
+        re.findall(r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]", text)
+    )
+    dialogue_only = bool(lines) and all(
+        re.fullmatch(r"(?:林安|陈宁)[：:].+", line) is not None
+        for line in lines
+    )
+    return turn_count, char_count, dialogue_only
 
 if not re.fullmatch(r"human-complete-v[0-9]+\.[0-9]+\.csv", manifest.name):
     error(f"invalid versioned filename: {manifest.name}")
@@ -609,6 +984,8 @@ participants = set()
 participant_prompt_cells = Counter()
 participant_orders = defaultdict(set)
 participant_consents = defaultdict(set)
+participant_demographics = defaultdict(set)
+prompt_versions = set()
 
 for line_number, row in enumerate(rows, start=2):
     prefix = f"line {line_number}"
@@ -632,6 +1009,13 @@ for line_number, row in enumerate(rows, start=2):
         error(f"{prefix}: invalid prompt_id {prompt_id!r}")
     participant_prompt_cells[(participant_id, prompt_id)] += 1
 
+    prompt_version = required_provenance(
+        row, "prompt_version", prefix, r"v[0-9]+\.[0-9]+"
+    )
+    prompt_versions.add(prompt_version)
+    response_date = required_provenance(row, "response_date", prefix)
+    validate_date(response_date, "response_date", prefix)
+
     order = (row.get("presentation_order") or "").strip()
     if order not in {str(number) for number in range(1, 13)}:
         error(f"{prefix}: invalid presentation_order {order!r}")
@@ -642,6 +1026,35 @@ for line_number, row in enumerate(rows, start=2):
         error(f"{prefix}: invalid consent_record_id {consent_id!r}")
     participant_consents[participant_id].add(consent_id)
 
+    age_band = required_provenance(
+        row, "age_band", prefix, r"AGE-[A-Za-z0-9][A-Za-z0-9._-]*"
+    )
+    education_category = required_provenance(
+        row,
+        "education_background_category",
+        prefix,
+        r"EDU-[A-Za-z0-9][A-Za-z0-9._-]*",
+    )
+    region_category = required_provenance(
+        row,
+        "primary_mandarin_use_region",
+        prefix,
+        r"REGION-[A-Za-z0-9][A-Za-z0-9._-]*",
+    )
+    language_category = required_provenance(
+        row,
+        "other_language_background_category",
+        prefix,
+        r"(?:LANG-[A-Za-z0-9][A-Za-z0-9._-]*|NONE_DECLARED)",
+    )
+    participant_demographics[participant_id].add(
+        (age_band, education_category, region_category, language_category)
+    )
+
+    required_provenance(
+        row, "operator_id", prefix, r"OP-[A-Za-z0-9][A-Za-z0-9._-]*"
+    )
+
     if (
         row.get("adult_confirmed") != "true"
         or row.get("native_speaker_confirmed") != "true"
@@ -651,38 +1064,50 @@ for line_number, row in enumerate(rows, start=2):
     ):
         error(f"{prefix}: eligibility, consent, or withdrawal status is invalid")
 
-    raw_value = (row.get("raw_output_path") or "").strip()
-    raw_hash = (row.get("raw_sha256") or "").strip().lower()
-    raw_path = Path(raw_value)
-    if (
-        not raw_value
-        or raw_path.is_absolute()
-        or ".." in raw_path.parts
-        or raw_value in raw_paths
+    raw_text = validate_raw_artifact(row, prefix, raw_paths)
+
+    turn_count = parse_count(row, "turn_count", prefix)
+    char_count = parse_count(row, "char_count", prefix)
+    dialogue_only = row.get("dialogue_only_confirmed")
+    if dialogue_only not in {"true", "false"}:
+        error(f"{prefix}: invalid dialogue_only_confirmed {dialogue_only!r}")
+    derived_turns, derived_chars, derived_dialogue_only = derive_format(
+        raw_text or ""
+    )
+    if turn_count != derived_turns:
+        error(
+            f"{prefix}: turn_count {turn_count} does not match raw "
+            f"value {derived_turns}"
+        )
+    if char_count != derived_chars:
+        error(
+            f"{prefix}: char_count {char_count} does not match raw "
+            f"value {derived_chars}"
+        )
+    if dialogue_only in {"true", "false"} and (
+        (dialogue_only == "true") != derived_dialogue_only
     ):
-        error(f"{prefix}: raw_output_path is empty, unsafe, or duplicated")
-        continue
-    raw_paths.add(raw_value)
-    resolved = (project_root / raw_path).resolve()
-    try:
-        resolved.relative_to(project_root)
-    except ValueError:
-        error(f"{prefix}: raw_output_path escapes project root")
-        continue
-    if not resolved.is_file() or resolved.stat().st_size == 0:
-        error(f"{prefix}: raw output is missing or empty: {raw_value}")
-        continue
-    if not re.fullmatch(r"[0-9a-f]{64}", raw_hash):
-        error(f"{prefix}: invalid raw_sha256")
-        continue
-    actual_hash = hashlib.sha256(resolved.read_bytes()).hexdigest()
-    if actual_hash != raw_hash:
-        error(f"{prefix}: raw_sha256 mismatch for {raw_value}")
+        error(f"{prefix}: dialogue_only_confirmed disagrees with raw output")
+    expected_compliance = (
+        4 <= turn_count <= 6
+        and 150 <= char_count <= 250
+        and dialogue_only == "true"
+    )
+    format_compliance = row.get("format_compliance")
+    if format_compliance not in {"compliant", "noncompliant"}:
+        error(f"{prefix}: invalid format_compliance {format_compliance!r}")
+    elif (format_compliance == "compliant") != expected_compliance:
+        error(f"{prefix}: format_compliance disagrees with recorded counts")
 
 if len(participants) != 3:
     error(
         f"expected 3 distinct participants, found "
         f"{len(participants)}: {sorted(participants)}"
+    )
+if len(prompt_versions) != 1:
+    error(
+        f"expected one prompt_version, found "
+        f"{len(prompt_versions)}: {sorted(prompt_versions)}"
     )
 
 expected_cells = {
@@ -717,6 +1142,8 @@ for participant_id in participants:
         error(f"participant {participant_id!r} lacks unique orders 1-12")
     if len(participant_consents[participant_id]) != 1:
         error(f"participant {participant_id!r} must have one consent_record_id")
+    if len(participant_demographics[participant_id]) != 1:
+        error(f"participant {participant_id!r} has inconsistent demographics")
 
 for prompt_id in allowed_prompts:
     if prompt_counts[prompt_id] != 3:
@@ -740,7 +1167,8 @@ if errors:
 
 print(
     f"PASS human manifest: rows={len(rows)} participants={len(participants)} "
-    f"prompts={len(allowed_prompts)} responses_per_prompt=3 raw_hashes=verified"
+    f"prompts={len(allowed_prompts)} responses_per_prompt=3 "
+    f"metadata=complete raw_hashes=verified"
 )
 PY
 ```
