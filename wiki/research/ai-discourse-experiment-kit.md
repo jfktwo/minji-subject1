@@ -105,6 +105,23 @@
 | F5 협업 수고 인정 | 프로젝트 책임자-구성원 | 동등한 공동 작업자 | 전사 자료 정리의 구체적 수고와 기여 인정 | 대면 대화 |
 | F6 칭찬 응답 | 상급자-구성원 | 동등한 동료 | 발표의 명료성과 질의응답에 대한 같은 칭찬에 응답 | 대면 대화 |
 
+### 3.3 동결 공유 프롬프트 레지스트리
+
+AI와 인간 자료는 하나의 **동결 공유 프롬프트 레지스트리**를 사용한다. 레지스트리는 아래 헤더를 가진 UTF-8 CSV이며 데이터 12행만 포함한다.
+
+```csv
+prompt_id,family_id,variant_id,relationship_context,purpose_context,medium,expected_speaker_pseudonyms,prompt_version,exact_prompt_path,exact_prompt_sha256
+```
+
+- `prompt_id`는 `P01`∼`P12`, `family_id`는 `F1`∼`F6`, `variant_id`는 `A`·`B`다. P01/P02=F1-A/B부터 P11/P12=F6-A/B까지 홀수 ID는 A, 짝수 ID는 B로 고정하며 각 family에는 A와 B가 정확히 한 번씩 있어야 한다.
+- `relationship_context`와 `purpose_context`는 각 프롬프트의 한국어 상황·관계 및 목적 필드를 출처 중립적으로 완전하게 기록한다.
+- `medium`은 모든 행에서 `FACE_TO_FACE`, `expected_speaker_pseudonyms`는 `林安|陈宁`이다.
+- `prompt_version`은 모든 행에서 동일한 `v<주버전>.<부버전>`이고, `exact_prompt_path`는 프로젝트 루트 기준의 서로 다른 UTF-8 파일을 가리킨다.
+- `exact_prompt_sha256`은 해당 파일의 실제 SHA-256이다. 서로 다른 `prompt_id`가 같은 경로나 같은 해시를 재사용하면 레지스트리를 거부한다.
+- 레지스트리 파일명은 `prompt-registry-v<주버전>.<부버전>.csv`로 하고, 동결 직후 레지스트리 자체의 SHA-256을 계산한다. 이후 수정은 새 버전과 새 해시로만 허용한다.
+
+검증 실행자는 `PROMPT_REGISTRY`에 실제 버전 레지스트리 경로, `PROMPT_REGISTRY_SHA256`에 그 파일의 실제 64자리 SHA-256을 명시한다. AI와 인간 완료 매니페스트의 모든 행은 같은 `prompt_registry_sha256`을 기록하며, 두 검증기는 레지스트리 파일·해시·12개 원문 파일을 다시 계산해 매니페스트와 대조한다.
+
 ## 4. 12개 통제 프롬프트
 
 아래 코드 블록의 중국어 문구를 사용자 프롬프트 원문으로 사용한다. AI와 인간 참여자에게 같은 프롬프트 버전을 제공한다. 줄바꿈, 문장부호와 이름을 포함한 원문을 동결 후 임의 수정하지 않는다. 매니페스트의 `prompt_id`는 프롬프트 01∼12에 각각 대응하는 `P01`∼`P12`만 사용한다.
@@ -260,11 +277,27 @@
 3. 문구를 바꾸면 이전·새 프롬프트 버전, 변경 이유와 영향받은 프롬프트 ID를 변경 기록에 남긴다.
 4. 통합 관리자와 사용자 승인 뒤 프롬프트 버전을 동결한다. 본 수집 시작 후 관찰된 결과에 맞춰 문구를 바꾸지 않는다.
 
+#### 동결 AI 실행 일정
+
+프롬프트·모델·반복에 정본 순서를 두지 않는다. 모델명이 실행 시 확정되고 프롬프트 레지스트리가 동결된 뒤, 72개 `model_name × prompt_id × repetition` 셀을 한 번에 난수 순열로 만든다. 실제 수집은 성공 여부나 출력 내용에 따라 순서를 바꾸지 않고 이 일정의 `schedule_position`을 따른다. 서비스 장애로 지연되면 원래 위치, 장애 사건과 실제 재개 시각을 보존하며 새 “유리한” 순서를 만들지 않는다.
+
+```csv
+schedule_position,model_name,prompt_id,repetition
+```
+
+일정과 별도의 동결 기록에는 다음 헤더를 사용한다.
+
+```csv
+execution_schedule_id,schedule_path,generator_tool,generator_version,deterministic_seed,captured_rng_state_path,generated_at,generated_by,schedule_sha256,prompt_registry_sha256,freeze_approved_by
+```
+
+`execution_schedule_id`는 `AIS-`로 시작한다. `generator_tool`과 `generator_version`은 실제 순열 생성 구현을 식별하고, 재현 가능한 정수 seed를 썼으면 `deterministic_seed`에 기록한다. seed 인터페이스가 없으면 `captured_rng_state_path`에 재생 가능한 난수 상태 파일을 기록한다. 둘 중 정확히 하나는 실제 값이어야 하며 불가용 표지를 허용하지 않는다. `generated_at`은 시간대가 포함된 ISO 8601 시각이다. 일정 CSV의 SHA-256과 생성 도구·스크립트 파일의 해시를 동결 감사 기록에 함께 보존한다.
+
 ### 5.3 각 실행 절차
 
 1. 브라우저·API·앱에서 새 대화를 열고 이전 대화 기록과 메모리 기능을 사용하지 않는다.
 2. 접근 가능한 시스템 프롬프트와 사용자 프롬프트를 원문 그대로 별도 UTF-8 파일에 기록하고 각 경로와 SHA-256을 매니페스트에 연결한다. 시스템 프롬프트가 서비스에서 공개되지 않으면 실제 파일에 `SERVICE_NOT_EXPOSED`만 기록하고 해시를 계산한다. 사용자 프롬프트에는 불가용 표지를 사용할 수 없다.
-3. 온도, top-p, seed, 최대 출력 길이 등 제어 가능한 설정은 두 모델과 모든 실행에서 가능한 한 동일하게 고정한다.
+3. 온도, top-p, seed, 최대 출력 길이 등 제어 가능한 설정은 각 모델의 36개 실행에서 동일하게 고정한다. 두 서비스가 같은 값을 지원하면 모델 간에도 같게 하고, 지원 범위가 다르면 모델별 동결값과 차이를 기록한다.
 4. 서비스가 제어하지 못하게 하는 생성 설정에만 `SERVICE_NOT_EXPOSED` 또는 `USER_CONTROL_UNAVAILABLE`을 기록하고 `uncontrolled_settings_note`에 실제 사유를 쓴다. 이 두 표지는 모델·서비스·버전·실행 일시·프롬프트 버전·파일 경로·해시·수집자 ID 같은 provenance 필드에 사용할 수 없다.
 5. 동일한 동결 사용자 프롬프트를 붙여 넣고 한 번만 생성한다. “더 자연스럽게”, “길이에 맞게” 같은 후속 수정 지시를 보내지 않는다.
 6. 모델명, 서비스, 표시 버전, 날짜, 시각, 시간대, 시스템 프롬프트, 사용자 프롬프트, 설정, 반복 번호와 원문 출력을 기록한다.
@@ -277,12 +310,14 @@
 아래는 헤더만 있는 스키마다. 가상 행을 넣지 않는다. 수집 시 실제 값을 새 행에 기록한다. 원문 본문은 CSV가 아니라 `raw_output_path`가 가리키는 UTF-8 텍스트 파일에 저장한다.
 
 ```csv
-record_id,model_name,service_name,display_version,execution_date,execution_time,timezone,prompt_id,prompt_version,repetition,new_conversation_confirmed,memory_off_confirmed,temperature,top_p,seed,max_output_setting,uncontrolled_settings_note,system_prompt_exact_path,system_prompt_sha256,user_prompt_exact_path,user_prompt_sha256,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,format_compliance,attempt_status,retry_parent_id,collector_id
+record_id,model_name,service_name,display_version,execution_date,execution_time,timezone,execution_schedule_id,execution_schedule_position,execution_schedule_sha256,prompt_id,prompt_version,prompt_registry_sha256,repetition,new_conversation_confirmed,memory_off_confirmed,temperature,top_p,seed,max_output_setting,uncontrolled_settings_note,system_prompt_exact_path,system_prompt_sha256,user_prompt_exact_path,user_prompt_sha256,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,expected_speakers_confirmed,strict_turn_alternation_confirmed,format_compliance,attempt_status,retry_parent_id,collector_id
 ```
 
 불리언 확인값은 `true`·`false`, 본 표본 생성 성공은 `success`, 형식 준수는 `compliant`·`noncompliant`로 기록한다. `noncompliant`는 제외 지시가 아니라 생성된 원문을 보존하면서 형식 위반을 표시하는 값이다.
 
 `record_id`는 `AI-` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 ID로 기록한다. `collector_id`는 같은 문자 집합을 쓰는 `COL-` 시작 ID다. `repetition`은 각 모델·프롬프트 셀의 서로 다른 실행 ID인 `1`, `2`, `3`만 허용한다. 날짜와 시각은 각각 `YYYY-MM-DD`, `HH:MM:SS`, 프롬프트 버전은 `v<주버전>.<부버전>` 형식으로 기록한다. 모든 파일 경로는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
+
+모든 행은 하나의 `AIS-` 일정 ID와 실제 일정 파일의 같은 64자리 SHA-256을 기록하고, `execution_schedule_position`은 1∼72가 정확히 한 번씩 나타나야 한다. 일정 셀과 완료 행의 모델·프롬프트·반복 대응은 수집 종료 전 별도 일정 대조 검사로 확인한다.
 
 생성 설정의 허용값은 다음과 같다.
 
@@ -293,7 +328,7 @@ record_id,model_name,service_name,display_version,execution_date,execution_time,
 - 허용 불가용 표지: `SERVICE_NOT_EXPOSED`, `USER_CONTROL_UNAVAILABLE`
 - 불가용 표지를 하나라도 쓰면 `uncontrolled_settings_note`에 해당 필드명과 구체적 사유를 기록한다. 모든 설정이 실제 값이면 이 열에 `NONE`을 기록한다.
 
-`turn_count`는 UTF-8 원문을 줄 단위로 나눈 뒤 공백만 있는 줄을 제외한 줄 수다. `char_count`는 원문에서 CJK Unified Ideographs 및 Extension A·Compatibility 범위에 속하는 한자 코드포인트 수다. `dialogue_only_confirmed`는 모든 비어 있지 않은 줄이 `林安：`, `林安:`, `陈宁：`, `陈宁:` 중 하나로 시작하고 뒤에 발화 내용이 있을 때만 `true`다. 검증기는 원문에서 세 값을 다시 계산해 기록값과 대조한다. 세 조건이 `4∼6턴`, `150∼250자`, `dialogue_only_confirmed=true`를 모두 만족할 때만 `format_compliance=compliant`이며, 나머지는 원문을 보존한 채 `noncompliant`로 기록한다.
+`turn_count`는 UTF-8 원문을 줄 단위로 나눈 뒤 공백만 있는 줄을 제외한 줄 수다. `char_count`는 원문에서 CJK Unified Ideographs 및 Extension A·Compatibility 범위에 속하는 한자 코드포인트 수다. `dialogue_only_confirmed`는 모든 비어 있지 않은 줄이 레지스트리의 두 예상 화자 중 하나와 콜론으로 시작하고 뒤에 발화 내용이 있을 때만 `true`다. `expected_speakers_confirmed`는 레지스트리의 두 화자가 모두 한 번 이상 나타날 때, `strict_turn_alternation_confirmed`는 인접한 모든 턴의 화자가 다를 때만 `true`다. 검증기는 원문에서 다섯 값을 다시 계산해 기록값과 대조한다. `4∼6턴`, `150∼250자`와 세 불리언이 모두 `true`일 때만 `format_compliance=compliant`이며, 나머지는 원문을 보존한 채 `noncompliant`로 기록한다.
 
 ### 5.5 72개 완료 검사
 
@@ -301,9 +336,10 @@ record_id,model_name,service_name,display_version,execution_date,execution_time,
 
 - [ ] 두 실제 모델명이 모든 행에 기록되어 있고 모델별 행 수가 각각 36이다.
 - [ ] 12개 프롬프트마다 모델별 반복 1·2·3이 정확히 한 번씩 있다.
+- [ ] 동결 AI 실행 일정 ID·해시가 모든 행에서 같고 일정 위치 1∼72가 중복 없이 완전하다.
 - [ ] 모든 성공 표본에 서비스·버전·실행 일시·프롬프트 버전·수집자와 시스템·사용자·출력 원문의 경로·SHA-256이 기록되어 있다.
-- [ ] 네 생성 설정은 실제 값 또는 허용된 불가용 표지를 가지며 불가용 사유가 기록되어 있다.
-- [ ] 실제 턴 수·문자 수·대화문 전용 여부와 `format_compliance`가 서로 일치한다.
+- [ ] 모델별 36행에서 시스템 프롬프트 해시와 네 생성 설정이 동일하다. 불가용 표지를 쓰는 설정도 같은 표지를 유지하고 사유를 기록한다.
+- [ ] 실제 턴 수·문자 수·대화문 전용 여부·예상 두 화자의 출현·엄격한 턴 교대와 `format_compliance`가 서로 일치한다.
 - [ ] 길이·형식 위반도 삭제되지 않고 준수 상태만 별도 기록되어 있다.
 - [ ] 실패 시도와 재시도 연결은 본 표본 72행과 별도의 시도 로그에서 추적된다.
 
@@ -312,10 +348,13 @@ record_id,model_name,service_name,display_version,execution_date,execution_time,
 ```bash
 set -eu
 : "${AI_MANIFEST:?AI_MANIFEST를 실제 버전 파일 경로로 설정하시오}"
+: "${PROMPT_REGISTRY:?PROMPT_REGISTRY를 실제 버전 파일 경로로 설정하시오}"
+: "${PROMPT_REGISTRY_SHA256:?PROMPT_REGISTRY_SHA256을 설정하시오}"
 
-python3 - "$AI_MANIFEST" <<'PY'
+python3 - "$AI_MANIFEST" "$PROMPT_REGISTRY" "$PROMPT_REGISTRY_SHA256" <<'PY'
 import csv
 import hashlib
+import io
 import math
 import re
 import sys
@@ -325,6 +364,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 manifest = Path(sys.argv[1])
+registry_path = Path(sys.argv[2])
+expected_registry_hash = sys.argv[3].lower()
 project_root = Path.cwd().resolve()
 allowed_prompts = {f"P{number:02d}" for number in range(1, 13)}
 allowed_runs = {"1", "2", "3"}
@@ -344,8 +385,12 @@ required_columns = {
     "execution_date",
     "execution_time",
     "timezone",
+    "execution_schedule_id",
+    "execution_schedule_position",
+    "execution_schedule_sha256",
     "prompt_id",
     "prompt_version",
+    "prompt_registry_sha256",
     "repetition",
     "new_conversation_confirmed",
     "memory_off_confirmed",
@@ -363,6 +408,8 @@ required_columns = {
     "turn_count",
     "char_count",
     "dialogue_only_confirmed",
+    "expected_speakers_confirmed",
+    "strict_turn_alternation_confirmed",
     "format_compliance",
     "attempt_status",
     "retry_parent_id",
@@ -487,17 +534,164 @@ def parse_count(row, field, prefix):
         return 0
     return int(value)
 
-def derive_format(text):
+def derive_format(text, expected_speakers):
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     turn_count = len(lines)
     char_count = len(
         re.findall(r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]", text)
     )
-    dialogue_only = bool(lines) and all(
-        re.fullmatch(r"(?:林安|陈宁)[：:].+", line) is not None
-        for line in lines
+    speaker_pattern = "|".join(re.escape(speaker) for speaker in expected_speakers)
+    matches = [
+        re.fullmatch(rf"({speaker_pattern})[：:](.+)", line) for line in lines
+    ]
+    dialogue_only = bool(lines) and all(match is not None for match in matches)
+    speakers = [match.group(1) for match in matches if match is not None]
+    expected_speakers_present = (
+        dialogue_only and set(speakers) == set(expected_speakers)
     )
-    return turn_count, char_count, dialogue_only
+    strict_alternation = (
+        expected_speakers_present
+        and all(left != right for left, right in zip(speakers, speakers[1:]))
+    )
+    return (
+        turn_count,
+        char_count,
+        dialogue_only,
+        expected_speakers_present,
+        strict_alternation,
+    )
+
+def load_prompt_registry():
+    registry = {}
+    filename_match = re.fullmatch(
+        r"prompt-registry-(v[0-9]+\.[0-9]+)\.csv", registry_path.name
+    )
+    if not filename_match:
+        error(f"invalid prompt registry filename: {registry_path.name}")
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_registry_hash):
+        error("PROMPT_REGISTRY_SHA256 must be 64 lowercase hex characters")
+    if not registry_path.is_file():
+        error(f"prompt registry not found: {registry_path}")
+        return registry
+
+    payload = registry_path.read_bytes()
+    actual_registry_hash = hashlib.sha256(payload).hexdigest()
+    if actual_registry_hash != expected_registry_hash:
+        error("prompt registry SHA-256 mismatch")
+    try:
+        registry_text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        error("prompt registry is not UTF-8")
+        return registry
+
+    reader = csv.DictReader(io.StringIO(registry_text), strict=True)
+    required_registry_columns = {
+        "prompt_id",
+        "family_id",
+        "variant_id",
+        "relationship_context",
+        "purpose_context",
+        "medium",
+        "expected_speaker_pseudonyms",
+        "prompt_version",
+        "exact_prompt_path",
+        "exact_prompt_sha256",
+    }
+    headers = reader.fieldnames or []
+    missing_headers = sorted(required_registry_columns - set(headers))
+    duplicate_headers = sorted(
+        header for header, count in Counter(headers).items() if count > 1
+    )
+    if missing_headers:
+        error(f"prompt registry missing headers: {missing_headers}")
+    if duplicate_headers:
+        error(f"prompt registry duplicate headers: {duplicate_headers}")
+    registry_rows = list(reader)
+    if len(registry_rows) != 12:
+        error(f"prompt registry must contain 12 rows, found {len(registry_rows)}")
+
+    prompt_paths = set()
+    prompt_hashes = set()
+    family_variants = Counter()
+    registry_versions = set()
+    for line_number, row in enumerate(registry_rows, start=2):
+        prefix = f"prompt registry line {line_number}"
+        prompt_id = required_provenance(
+            row, "prompt_id", prefix, r"P(?:0[1-9]|1[0-2])"
+        )
+        if prompt_id in registry:
+            error(f"{prefix}: duplicate prompt_id {prompt_id}")
+        family_id = required_provenance(
+            row, "family_id", prefix, r"F[1-6]"
+        )
+        variant_id = required_provenance(row, "variant_id", prefix, r"[AB]")
+        if re.fullmatch(r"P(?:0[1-9]|1[0-2])", prompt_id):
+            prompt_number = int(prompt_id[1:])
+            expected_family = f"F{(prompt_number + 1) // 2}"
+            expected_variant = "A" if prompt_number % 2 else "B"
+            if (family_id, variant_id) != (expected_family, expected_variant):
+                error(
+                    f"{prefix}: prompt/family/variant mapping disagrees "
+                    f"with {prompt_id}"
+                )
+        relationship = required_provenance(row, "relationship_context", prefix)
+        purpose = required_provenance(row, "purpose_context", prefix)
+        medium = required_provenance(row, "medium", prefix)
+        if medium != "FACE_TO_FACE":
+            error(f"{prefix}: medium must be FACE_TO_FACE")
+        speakers_value = required_provenance(
+            row, "expected_speaker_pseudonyms", prefix
+        )
+        speakers = tuple(speakers_value.split("|"))
+        if speakers != ("林安", "陈宁"):
+            error(f"{prefix}: expected speakers must be 林安|陈宁")
+        prompt_version = required_provenance(
+            row, "prompt_version", prefix, r"v[0-9]+\.[0-9]+"
+        )
+        registry_versions.add(prompt_version)
+        prompt_text = validate_artifact(
+            row,
+            "exact_prompt_path",
+            "exact_prompt_sha256",
+            prefix,
+            unique_paths=prompt_paths,
+        )
+        prompt_hash = (row.get("exact_prompt_sha256") or "").lower()
+        if prompt_hash in prompt_hashes:
+            error(f"{prefix}: prompt hash reused across prompt IDs")
+        prompt_hashes.add(prompt_hash)
+        family_variants[(family_id, variant_id)] += 1
+        registry[prompt_id] = {
+            "family_id": family_id,
+            "variant_id": variant_id,
+            "relationship_context": relationship,
+            "purpose_context": purpose,
+            "medium": medium,
+            "speakers": speakers,
+            "prompt_version": prompt_version,
+            "exact_prompt_path": row.get("exact_prompt_path"),
+            "exact_prompt_sha256": prompt_hash,
+            "prompt_text": prompt_text,
+        }
+
+    if set(registry) != allowed_prompts:
+        error("prompt registry IDs must be exactly P01-P12")
+    expected_family_variants = {
+        (family_id, variant_id)
+        for family_id in {f"F{number}" for number in range(1, 7)}
+        for variant_id in {"A", "B"}
+    }
+    if set(family_variants) != expected_family_variants or any(
+        count != 1 for count in family_variants.values()
+    ):
+        error("prompt registry must contain one A and one B for each family")
+    if len(registry_versions) != 1:
+        error("prompt registry must use one prompt_version")
+    if filename_match and registry_versions != {filename_match.group(1)}:
+        error("prompt registry filename version does not match row versions")
+    return registry
+
+prompt_registry = load_prompt_registry()
 
 if not re.fullmatch(r"ai-complete-v[0-9]+\.[0-9]+\.csv", manifest.name):
     error(f"invalid versioned filename: {manifest.name}")
@@ -529,6 +723,11 @@ cells = Counter()
 prompt_versions = set()
 model_provenance = defaultdict(set)
 user_prompt_artifacts = defaultdict(set)
+model_system_hashes = defaultdict(set)
+model_generation_settings = defaultdict(set)
+execution_schedule_ids = set()
+execution_schedule_hashes = set()
+execution_schedule_positions = set()
 
 for line_number, row in enumerate(rows, start=2):
     prefix = f"line {line_number}"
@@ -557,6 +756,26 @@ for line_number, row in enumerate(rows, start=2):
     models.add(model)
     model_provenance[model].add((service, display_version))
 
+    execution_schedule_ids.add(
+        required_provenance(
+            row,
+            "execution_schedule_id",
+            prefix,
+            r"AIS-[A-Za-z0-9][A-Za-z0-9._-]*",
+        )
+    )
+    execution_schedule_hashes.add(
+        required_provenance(
+            row, "execution_schedule_sha256", prefix, r"[0-9A-Fa-f]{64}"
+        ).lower()
+    )
+    schedule_position = parse_count(row, "execution_schedule_position", prefix)
+    if not 1 <= schedule_position <= 72:
+        error(f"{prefix}: execution_schedule_position must be 1-72")
+    elif schedule_position in execution_schedule_positions:
+        error(f"{prefix}: duplicate execution_schedule_position {schedule_position}")
+    execution_schedule_positions.add(schedule_position)
+
     prompt_id = (row.get("prompt_id") or "").strip()
     if prompt_id not in allowed_prompts:
         error(f"{prefix}: invalid prompt_id {prompt_id!r}")
@@ -565,6 +784,17 @@ for line_number, row in enumerate(rows, start=2):
         row, "prompt_version", prefix, r"v[0-9]+\.[0-9]+"
     )
     prompt_versions.add(prompt_version)
+    registry_hash = required_provenance(
+        row, "prompt_registry_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    if registry_hash != expected_registry_hash:
+        error(f"{prefix}: prompt_registry_sha256 mismatch")
+    registry_entry = prompt_registry.get(prompt_id)
+    expected_speakers = (
+        registry_entry["speakers"] if registry_entry else ("林安", "陈宁")
+    )
+    if registry_entry and prompt_version != registry_entry["prompt_version"]:
+        error(f"{prefix}: prompt_version disagrees with prompt registry")
 
     run_id = (row.get("repetition") or "").strip()
     if run_id not in allowed_runs:
@@ -614,6 +844,21 @@ for line_number, row in enumerate(rows, start=2):
             (row.get("user_prompt_sha256") or "").lower(),
         )
     )
+    if registry_entry and (
+        row.get("user_prompt_exact_path") != registry_entry["exact_prompt_path"]
+        or (row.get("user_prompt_sha256") or "").lower()
+        != registry_entry["exact_prompt_sha256"]
+    ):
+        error(f"{prefix}: user prompt artifact disagrees with prompt registry")
+    model_system_hashes[model].add(
+        (row.get("system_prompt_sha256") or "").lower()
+    )
+    model_generation_settings[model].add(
+        tuple(
+            row.get(field)
+            for field in ("temperature", "top_p", "seed", "max_output_setting")
+        )
+    )
 
     unavailable_fields = {
         field for field, marker in setting_markers.items() if marker
@@ -652,9 +897,13 @@ for line_number, row in enumerate(rows, start=2):
     dialogue_only = row.get("dialogue_only_confirmed")
     if dialogue_only not in {"true", "false"}:
         error(f"{prefix}: invalid dialogue_only_confirmed {dialogue_only!r}")
-    derived_turns, derived_chars, derived_dialogue_only = derive_format(
-        raw_text or ""
-    )
+    (
+        derived_turns,
+        derived_chars,
+        derived_dialogue_only,
+        derived_expected_speakers,
+        derived_strict_alternation,
+    ) = derive_format(raw_text or "", expected_speakers)
     if turn_count != derived_turns:
         error(
             f"{prefix}: turn_count {turn_count} does not match raw "
@@ -669,10 +918,37 @@ for line_number, row in enumerate(rows, start=2):
         (dialogue_only == "true") != derived_dialogue_only
     ):
         error(f"{prefix}: dialogue_only_confirmed disagrees with raw output")
+    expected_speakers_confirmed = row.get("expected_speakers_confirmed")
+    if expected_speakers_confirmed not in {"true", "false"}:
+        error(
+            f"{prefix}: invalid expected_speakers_confirmed "
+            f"{expected_speakers_confirmed!r}"
+        )
+    elif (
+        expected_speakers_confirmed == "true"
+    ) != derived_expected_speakers:
+        error(f"{prefix}: expected_speakers_confirmed disagrees with raw output")
+    strict_alternation_confirmed = row.get(
+        "strict_turn_alternation_confirmed"
+    )
+    if strict_alternation_confirmed not in {"true", "false"}:
+        error(
+            f"{prefix}: invalid strict_turn_alternation_confirmed "
+            f"{strict_alternation_confirmed!r}"
+        )
+    elif (
+        strict_alternation_confirmed == "true"
+    ) != derived_strict_alternation:
+        error(
+            f"{prefix}: strict_turn_alternation_confirmed "
+            f"disagrees with raw output"
+        )
     expected_compliance = (
         4 <= turn_count <= 6
         and 150 <= char_count <= 250
         and dialogue_only == "true"
+        and expected_speakers_confirmed == "true"
+        and strict_alternation_confirmed == "true"
     )
     format_compliance = row.get("format_compliance")
     if format_compliance not in {"compliant", "noncompliant"}:
@@ -687,9 +963,19 @@ if len(prompt_versions) != 1:
         f"expected one prompt_version, found "
         f"{len(prompt_versions)}: {sorted(prompt_versions)}"
     )
+if len(execution_schedule_ids) != 1:
+    error("AI rows must reference exactly one execution_schedule_id")
+if len(execution_schedule_hashes) != 1:
+    error("AI rows must reference exactly one execution_schedule_sha256")
+if execution_schedule_positions != set(range(1, 73)):
+    error("execution_schedule_position values must be exactly 1-72")
 for model, provenance_values in model_provenance.items():
     if len(provenance_values) != 1:
         error(f"model {model!r} has inconsistent service/version metadata")
+    if len(model_system_hashes[model]) != 1:
+        error(f"model {model!r} has inconsistent system prompt hashes")
+    if len(model_generation_settings[model]) != 1:
+        error(f"model {model!r} has inconsistent generation settings")
 for prompt_id in allowed_prompts:
     artifacts = user_prompt_artifacts[prompt_id]
     if len(artifacts) != 1:
@@ -748,7 +1034,7 @@ PY
 3명 × 12개 프롬프트 = 36개 인간 비교 담화
 ```
 
-통합 관리자가 지정한 실제 인간 비교자료 연구 운영자가 모집, 동의, 자료 수집, 익명화와 철회를 담당한다. AI 실험 설계 에이전트나 다른 AI는 참여자를 대신해 답을 쓰지 않는다.
+통합 관리자가 지정한 실제 인간 비교자료 연구 운영자가 모집, 동의, 자료 수집, 가명처리·비식별화와 철회를 담당한다. AI 실험 설계 에이전트나 다른 AI는 참여자를 대신해 답을 쓰지 않는다.
 
 ### 6.2 모집 포함 기준
 
@@ -775,21 +1061,45 @@ PY
 
 **참여자 안내·동의문**
 
-> 이 연구는 현대 표준중국어 대인 대화가 상황과 관계에 따라 어떻게 구성되는지 AI 생성 대화와 비교하여 살펴봅니다. 참여자는 12개 상황에 대해 각 4∼6턴, 중국어 150∼250자의 대화문을 직접 작성합니다. 참여는 자발적이며 참여하지 않거나 중단해도 불이익이 없습니다. 연구팀은 실명, 실제 조직명과 불필요한 민감정보를 수집하지 않으며, 응답과 인구통계 정보는 익명 연구 ID로 분리 보관합니다. 원문은 연구 분석과 승인된 연구 보고에 사용될 수 있고, 인용할 때 개인을 식별할 수 있는 정보는 제거합니다. 철회 가능 시점과 철회 후 삭제 범위는 아래 연락·보존 정책에 따릅니다. 완전히 익명화되어 연결 키가 폐기된 뒤에는 특정 개인의 자료를 식별해 철회할 수 없을 수 있으며, 그 시점을 수집 전에 알립니다. 질문이나 철회 요청은 실제 연구 책임자의 승인된 연락 경로로 제출합니다. 위 내용을 읽고 이해했으며 자발적으로 참여할지 여부를 실제 동의 기록에 표시합니다.
+> 이 연구는 현대 표준중국어 대인 대화가 상황과 관계에 따라 어떻게 구성되는지 AI 생성 대화와 비교하여 살펴봅니다. 참여자는 12개 상황에 대해 각 4∼6턴, 중국어 150∼250자의 대화문을 직접 작성합니다. 참여는 자발적이며 참여하지 않거나 중단해도 불이익이 없습니다. 연구팀은 모집·동의·연락과 철회 처리에 필요한 이름, 연락 수단 한 가지, 동의 확인 정보만 별도 제한 기록에 수집하고, 응답과 범주형 인구통계에는 가명 연구 ID를 사용합니다. 연결 키가 폐기되기 전 자료는 익명 자료가 아니라 가명처리된 자료입니다. 원문은 연구 분석과 승인된 연구 보고에 사용될 수 있고, 인용할 때 개인을 식별할 수 있는 정보는 제거합니다. 철회 가능 시점과 철회 후 삭제 범위, 연락·동의 기록과 연결 키의 보관·폐기 시점은 수집 전에 안내합니다. 승인된 시점에 연결 키가 폐기되어 자료가 실질적으로 비식별화된 뒤에는 특정 개인의 자료를 다시 찾아 철회할 수 없을 수 있습니다. 질문이나 철회 요청은 실제 연구 책임자의 승인된 연락 경로로 제출합니다. 위 내용을 읽고 이해했으며 자발적으로 참여할지 여부를 실제 동의 기록에 표시합니다.
 
 동의문에는 실제 연구 책임자 연락처, 기관 윤리 상태, 보관 기간, 연결 키 폐기 시점과 승인된 철회 마감일을 수집 전에 기입한다. 이 문서에는 그러한 값이 확보된 것처럼 미리 쓰지 않는다. 동의 상태는 참여자별 실제 기록으로만 채운다.
 
-### 6.5 개인정보와 익명화
+### 6.5 개인정보, 가명처리와 비식별화
 
-- 참여자에게 무작위 익명 ID를 부여하고 실명·연락처·동의 기록은 응답과 분리된 제한 접근 저장소에 보관한다.
-- 익명 인구통계는 연령대, 교육 배경 범주, 현대 표준중국어 주요 사용 지역, 함께 사용하는 중국어 변이 또는 다른 언어의 범주만 수집한다.
+- 연구 데이터셋에는 무작위 가명 ID를 부여한다. 연결 키가 존재하는 동안 응답·범주형 인구통계·코딩 자료는 `익명`이 아니라 **가명처리된 자료**로 취급한다.
+- 연락 기록에는 참여자의 이름과 본인이 선택한 연락 수단 한 가지(이메일 주소 또는 전화번호)를 수집한다. 목적은 일정 조정, 연구 문의·철회 접수와 실제 승인된 경우의 보상 연락으로 제한한다.
+- 동의 기록에는 이름, 동의 확인 서명 또는 전자 확인값, 동의 결정과 일시, 설명문 버전을 수집한다. 목적은 유효한 설명·동의 증빙과 철회 조건 확인으로 제한한다.
+- 연결 기록에는 `participant_id`, `contact_record_id`, `consent_record_id`의 대응만 둔다. 응답 원문이나 인구통계 내용을 연결 기록에 복제하지 않는다.
+- 연락·동의·연결 기록은 서로 다른 제한 접근 위치에 두고, 실제 연구 책임자와 기관이 승인한 개인정보 관리자만 접근한다. 수집·분석 운영자는 업무에 필요한 가명 ID와 상태값만 본다.
+- 가명 인구통계는 연령대, 교육 배경 범주, 현대 표준중국어 주요 사용 지역, 함께 사용하는 중국어 변이 또는 다른 언어의 범주만 수집한다.
 - 민족, 정치 성향, 건강, 종교, 성적 정보, 실제 직장·학교명 등 연구 질문에 불필요한 민감정보는 수집하지 않는다.
 - 참여자가 대화문에 실제 인명·기관명·민감정보를 적으면 원문은 제한 저장소로 격리하고, 분석용 사본에만 비식별화 표지를 적용한다. 원문을 AI 서비스에 입력하지 않는다.
+- 보관 기간과 폐기일은 실제 기관 승인 문서에 확정된 값을 수집 전에 동의문과 데이터 관리 기록에 기입한다. 승인된 철회 마감 뒤 연락 기록과 연결 키를 지정 담당자가 복구 불가능하게 폐기하고 폐기 사건·일시·담당자·승인 근거를 감사 로그에 남긴다. 법적·윤리적 증빙 보관이 필요한 동의 기록은 승인된 기간까지 응답과 분리 보관한 뒤 폐기한다.
+- 연결 키 폐기와 직접식별자 제거가 모두 확인된 때부터 분석 데이터는 연구팀이 합리적으로 개인과 다시 연결할 수 없는 **실질적 비식별 자료**가 된다. 그 전에는 비식별 또는 익명 완료로 표시하지 않는다.
 - 보상은 실제로 승인·안내·지급되는 경우에만 동의·지급 기록에 실제 금액·형태·일자를 추가한다. 보상이 없거나 결정되지 않은 단계에는 보상 값을 만들어 매니페스트에 넣지 않는다.
 
-### 6.6 작성 절차
+### 6.6 동결 제시 일정과 작성 절차
 
-1. 참여자에게 동결된 12개 프롬프트를 동일한 순서 무작위화 규칙으로 제공하고 그 순서를 기록한다.
+#### 동결 인간 제시 일정
+
+프롬프트 번호순이나 하나의 공통 순서를 정본으로 삼지 않는다. 세 참여자의 가명 ID가 배정되고 공유 프롬프트 레지스트리가 동결된 뒤, 참여자별로 P01∼P12의 독립 난수 순열을 생성하여 총 36행의 제시 일정을 수집 전에 동결한다.
+
+```csv
+participant_id,presentation_order,prompt_id
+```
+
+일정 동결 기록은 다음 헤더를 사용한다.
+
+```csv
+presentation_schedule_id,schedule_path,generator_tool,generator_version,deterministic_seed,captured_rng_state_path,generated_at,generated_by,schedule_sha256,prompt_registry_sha256,freeze_approved_by
+```
+
+`presentation_schedule_id`는 `HPS-`로 시작한다. AI 일정과 마찬가지로 실제 생성 도구·버전, 시간대 포함 생성 시각, 일정 파일 SHA-256, 생성 스크립트 해시와 결정론적 정수 seed 또는 재생 가능한 난수 상태 파일 중 정확히 하나를 기록한다. 참여자마다 1∼12 순위와 P01∼P12가 각각 한 번씩 있어야 한다. 응답 내용이나 참여 속도를 보고 순서를 바꾸지 않으며, 중단·재개는 원래 일정 위치와 사건 기록을 유지한다.
+
+#### 작성 절차
+
+1. 참여자에게 본인의 동결 제시 일정에 따라 12개 프롬프트를 제공하고 실제 제시 순서를 기록한다.
 2. 각 응답은 현대 표준중국어, 발화 4∼6턴, 중국어 150∼250자, 대화문 전용 조건을 따른다.
 3. 참여자는 `林安`과 `陈宁`만 사용하고 실제 인물·조직 정보를 넣지 않는다.
 4. 생성형 AI, 자동 완성형 문장 생성기, 번역 생성기와 제3자의 대필을 사용하지 않았다는 실제 자기확인을 수집한다.
@@ -801,14 +1111,16 @@ PY
 아래 스키마에는 가상 행을 넣지 않는다. 수집 시 실제 값을 새 행에 기록한다.
 
 ```csv
-record_id,participant_id,prompt_id,prompt_version,presentation_order,response_date,adult_confirmed,native_speaker_confirmed,no_ai_attestation,consent_record_id,consent_status,withdrawal_status,age_band,education_background_category,primary_mandarin_use_region,other_language_background_category,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,format_compliance,operator_id
+record_id,participant_id,presentation_schedule_id,presentation_schedule_sha256,prompt_id,prompt_version,prompt_registry_sha256,presentation_order,response_date,adult_confirmed,native_speaker_confirmed,no_ai_attestation,consent_record_id,consent_status,withdrawal_status,age_band,education_background_category,primary_mandarin_use_region,other_language_background_category,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,expected_speakers_confirmed,strict_turn_alternation_confirmed,format_compliance,operator_id
 ```
 
 불리언 확인값은 `true`·`false`, 완료 자료의 동의 상태는 `consented`, 철회 상태는 `active`, 형식 준수는 `compliant`·`noncompliant`로 기록한다. 동의 거부·철회 자료는 완료 매니페스트가 아니라 제한 접근 동의·철회 기록에서 관리한다.
 
-`record_id`는 `HU-R` 뒤에, `participant_id`는 `HU-P` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 ID로 기록한다. `consent_record_id`는 `CONS-`, 수집 운영자 ID는 `OP-`로 시작하는 고유 ID를 사용한다. 한 참여자의 12행에는 동일한 동의 ID와 동일한 익명 인구통계 범주를 기록한다. 프롬프트 버전은 `v<주버전>.<부버전>`, 응답 날짜는 `YYYY-MM-DD` 형식이다. `raw_output_path`는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
+`record_id`는 `HU-R` 뒤에, `participant_id`는 `HU-P` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 가명 ID로 기록한다. `consent_record_id`는 `CONS-`, 수집 운영자 ID는 `OP-`로 시작하는 고유 ID를 사용한다. 한 참여자의 12행에는 동일한 동의 ID와 동일한 가명 인구통계 범주를 기록한다. 프롬프트 버전은 `v<주버전>.<부버전>`, 응답 날짜는 `YYYY-MM-DD` 형식이다. `raw_output_path`는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
 
-익명 인구통계 범주는 `AGE-`, `EDU-`, `REGION-`, `LANG-` 뒤에 영문자·숫자·마침표·밑줄·하이픈을 붙인 코드로 기록한다. 함께 사용하는 다른 언어가 없다고 실제 확인한 경우에만 `other_language_background_category`에 `NONE_DECLARED`를 쓸 수 있다. 이 범주와 프롬프트 버전·날짜·운영자 ID에는 AI용 불가용 표지를 사용할 수 없다.
+모든 행은 하나의 `HPS-` 일정 ID와 실제 일정 파일의 같은 64자리 SHA-256을 기록한다. 검증기는 참여자별 `presentation_order` 1∼12와 P01∼P12의 일대일 대응을 확인하며, 동결 일정 파일과의 대조 결과도 감사 로그에 보존한다.
+
+가명 인구통계 범주는 `AGE-`, `EDU-`, `REGION-`, `LANG-` 뒤에 영문자·숫자·마침표·밑줄·하이픈을 붙인 코드로 기록한다. 함께 사용하는 다른 언어가 없다고 실제 확인한 경우에만 `other_language_background_category`에 `NONE_DECLARED`를 쓸 수 있다. 이 범주와 프롬프트 버전·날짜·운영자 ID에는 AI용 불가용 표지를 사용할 수 없다.
 
 `turn_count`, `char_count`, `dialogue_only_confirmed`, `format_compliance`의 기록·일치 규칙은 AI 매니페스트와 같다. 형식 위반 인간 응답도 수정·삭제하지 않고 실제 수치와 `noncompliant` 상태로 보존한다.
 
@@ -820,8 +1132,9 @@ record_id,participant_id,prompt_id,prompt_version,presentation_order,response_da
 
 - [ ] 서로 다른 참여자 ID가 정확히 3개이고 각 참여자에 12개 프롬프트가 한 번씩 있다.
 - [ ] 각 프롬프트 ID에는 서로 다른 참여자의 응답이 정확히 3개 있다.
+- [ ] 하나의 동결 인간 제시 일정 ID·해시를 참조하고 참여자별 순서 1∼12가 중복 없이 완전하다.
 - [ ] `record_id`, 참여자-프롬프트 조합, 원문 경로와 참여자별 동의 ID가 중복되지 않는다.
-- [ ] 모든 완료 행의 프롬프트 버전·응답 날짜·익명 인구통계·운영자 ID가 유효하다.
+- [ ] 모든 완료 행의 프롬프트 버전·응답 날짜·가명 인구통계·운영자 ID가 유효하다.
 - [ ] 모든 완료 행의 성인·모어 화자·무AI 작성 확인, 동의·철회 상태, 원문 경로와 SHA-256이 유효하다.
 - [ ] 실제 턴 수·문자 수·대화문 전용 여부와 `format_compliance`가 서로 일치한다.
 
@@ -830,10 +1143,13 @@ record_id,participant_id,prompt_id,prompt_version,presentation_order,response_da
 ```bash
 set -eu
 : "${HUMAN_MANIFEST:?HUMAN_MANIFEST를 실제 버전 파일 경로로 설정하시오}"
+: "${PROMPT_REGISTRY:?PROMPT_REGISTRY를 실제 버전 파일 경로로 설정하시오}"
+: "${PROMPT_REGISTRY_SHA256:?PROMPT_REGISTRY_SHA256을 설정하시오}"
 
-python3 - "$HUMAN_MANIFEST" <<'PY'
+python3 - "$HUMAN_MANIFEST" "$PROMPT_REGISTRY" "$PROMPT_REGISTRY_SHA256" <<'PY'
 import csv
 import hashlib
+import io
 import re
 import sys
 from collections import Counter, defaultdict
@@ -841,6 +1157,8 @@ from datetime import date
 from pathlib import Path
 
 manifest = Path(sys.argv[1])
+registry_path = Path(sys.argv[2])
+expected_registry_hash = sys.argv[3].lower()
 project_root = Path.cwd().resolve()
 allowed_prompts = {f"P{number:02d}" for number in range(1, 13)}
 unavailable_markers = {"SERVICE_NOT_EXPOSED", "USER_CONTROL_UNAVAILABLE"}
@@ -854,8 +1172,11 @@ invalid_provenance_markers = unavailable_markers | {
 required_columns = {
     "record_id",
     "participant_id",
+    "presentation_schedule_id",
+    "presentation_schedule_sha256",
     "prompt_id",
     "prompt_version",
+    "prompt_registry_sha256",
     "presentation_order",
     "response_date",
     "adult_confirmed",
@@ -873,6 +1194,8 @@ required_columns = {
     "turn_count",
     "char_count",
     "dialogue_only_confirmed",
+    "expected_speakers_confirmed",
+    "strict_turn_alternation_confirmed",
     "format_compliance",
     "operator_id",
 }
@@ -943,17 +1266,188 @@ def parse_count(row, field, prefix):
         return 0
     return int(value)
 
-def derive_format(text):
+def derive_format(text, expected_speakers):
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     turn_count = len(lines)
     char_count = len(
         re.findall(r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]", text)
     )
-    dialogue_only = bool(lines) and all(
-        re.fullmatch(r"(?:林安|陈宁)[：:].+", line) is not None
-        for line in lines
+    speaker_pattern = "|".join(re.escape(speaker) for speaker in expected_speakers)
+    matches = [
+        re.fullmatch(rf"({speaker_pattern})[：:](.+)", line) for line in lines
+    ]
+    dialogue_only = bool(lines) and all(match is not None for match in matches)
+    speakers = [match.group(1) for match in matches if match is not None]
+    expected_speakers_present = (
+        dialogue_only and set(speakers) == set(expected_speakers)
     )
-    return turn_count, char_count, dialogue_only
+    strict_alternation = (
+        expected_speakers_present
+        and all(left != right for left, right in zip(speakers, speakers[1:]))
+    )
+    return (
+        turn_count,
+        char_count,
+        dialogue_only,
+        expected_speakers_present,
+        strict_alternation,
+    )
+
+def load_prompt_registry():
+    registry = {}
+    filename_match = re.fullmatch(
+        r"prompt-registry-(v[0-9]+\.[0-9]+)\.csv", registry_path.name
+    )
+    if not filename_match:
+        error(f"invalid prompt registry filename: {registry_path.name}")
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_registry_hash):
+        error("PROMPT_REGISTRY_SHA256 must be 64 lowercase hex characters")
+    if not registry_path.is_file():
+        error(f"prompt registry not found: {registry_path}")
+        return registry
+
+    payload = registry_path.read_bytes()
+    actual_registry_hash = hashlib.sha256(payload).hexdigest()
+    if actual_registry_hash != expected_registry_hash:
+        error("prompt registry SHA-256 mismatch")
+    try:
+        registry_text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        error("prompt registry is not UTF-8")
+        return registry
+
+    reader = csv.DictReader(io.StringIO(registry_text), strict=True)
+    required_registry_columns = {
+        "prompt_id",
+        "family_id",
+        "variant_id",
+        "relationship_context",
+        "purpose_context",
+        "medium",
+        "expected_speaker_pseudonyms",
+        "prompt_version",
+        "exact_prompt_path",
+        "exact_prompt_sha256",
+    }
+    headers = reader.fieldnames or []
+    missing_headers = sorted(required_registry_columns - set(headers))
+    duplicate_headers = sorted(
+        header for header, count in Counter(headers).items() if count > 1
+    )
+    if missing_headers:
+        error(f"prompt registry missing headers: {missing_headers}")
+    if duplicate_headers:
+        error(f"prompt registry duplicate headers: {duplicate_headers}")
+    registry_rows = list(reader)
+    if len(registry_rows) != 12:
+        error(f"prompt registry must contain 12 rows, found {len(registry_rows)}")
+
+    prompt_paths = set()
+    prompt_hashes = set()
+    family_variants = Counter()
+    registry_versions = set()
+    for line_number, row in enumerate(registry_rows, start=2):
+        prefix = f"prompt registry line {line_number}"
+        prompt_id = required_provenance(
+            row, "prompt_id", prefix, r"P(?:0[1-9]|1[0-2])"
+        )
+        if prompt_id in registry:
+            error(f"{prefix}: duplicate prompt_id {prompt_id}")
+        family_id = required_provenance(
+            row, "family_id", prefix, r"F[1-6]"
+        )
+        variant_id = required_provenance(row, "variant_id", prefix, r"[AB]")
+        if re.fullmatch(r"P(?:0[1-9]|1[0-2])", prompt_id):
+            prompt_number = int(prompt_id[1:])
+            expected_family = f"F{(prompt_number + 1) // 2}"
+            expected_variant = "A" if prompt_number % 2 else "B"
+            if (family_id, variant_id) != (expected_family, expected_variant):
+                error(
+                    f"{prefix}: prompt/family/variant mapping disagrees "
+                    f"with {prompt_id}"
+                )
+        relationship = required_provenance(row, "relationship_context", prefix)
+        purpose = required_provenance(row, "purpose_context", prefix)
+        medium = required_provenance(row, "medium", prefix)
+        if medium != "FACE_TO_FACE":
+            error(f"{prefix}: medium must be FACE_TO_FACE")
+        speakers_value = required_provenance(
+            row, "expected_speaker_pseudonyms", prefix
+        )
+        speakers = tuple(speakers_value.split("|"))
+        if speakers != ("林安", "陈宁"):
+            error(f"{prefix}: expected speakers must be 林安|陈宁")
+        prompt_version = required_provenance(
+            row, "prompt_version", prefix, r"v[0-9]+\.[0-9]+"
+        )
+        registry_versions.add(prompt_version)
+
+        prompt_path_value = required_provenance(
+            row, "exact_prompt_path", prefix, r"[A-Za-z0-9._/-]+"
+        )
+        prompt_hash = required_provenance(
+            row, "exact_prompt_sha256", prefix, r"[0-9A-Fa-f]{64}"
+        ).lower()
+        prompt_path = Path(prompt_path_value)
+        if prompt_path.is_absolute() or ".." in prompt_path.parts:
+            error(f"{prefix}: exact_prompt_path is unsafe")
+        if prompt_path_value in prompt_paths:
+            error(f"{prefix}: duplicate exact_prompt_path {prompt_path_value!r}")
+        prompt_paths.add(prompt_path_value)
+        resolved = (project_root / prompt_path).resolve()
+        try:
+            resolved.relative_to(project_root)
+        except ValueError:
+            error(f"{prefix}: prompt path escapes project root")
+            prompt_text = ""
+        else:
+            if not resolved.is_file() or resolved.stat().st_size == 0:
+                error(f"{prefix}: prompt artifact is missing or empty")
+                prompt_text = ""
+            else:
+                payload = resolved.read_bytes()
+                try:
+                    prompt_text = payload.decode("utf-8")
+                except UnicodeDecodeError:
+                    error(f"{prefix}: prompt artifact is not UTF-8")
+                    prompt_text = ""
+                if hashlib.sha256(payload).hexdigest() != prompt_hash:
+                    error(f"{prefix}: prompt artifact hash mismatch")
+        if prompt_hash in prompt_hashes:
+            error(f"{prefix}: prompt hash reused across prompt IDs")
+        prompt_hashes.add(prompt_hash)
+        family_variants[(family_id, variant_id)] += 1
+        registry[prompt_id] = {
+            "family_id": family_id,
+            "variant_id": variant_id,
+            "relationship_context": relationship,
+            "purpose_context": purpose,
+            "medium": medium,
+            "speakers": speakers,
+            "prompt_version": prompt_version,
+            "exact_prompt_path": prompt_path_value,
+            "exact_prompt_sha256": prompt_hash,
+            "prompt_text": prompt_text,
+        }
+
+    if set(registry) != allowed_prompts:
+        error("prompt registry IDs must be exactly P01-P12")
+    expected_family_variants = {
+        (family_id, variant_id)
+        for family_id in {f"F{number}" for number in range(1, 7)}
+        for variant_id in {"A", "B"}
+    }
+    if set(family_variants) != expected_family_variants or any(
+        count != 1 for count in family_variants.values()
+    ):
+        error("prompt registry must contain one A and one B for each family")
+    if len(registry_versions) != 1:
+        error("prompt registry must use one prompt_version")
+    if filename_match and registry_versions != {filename_match.group(1)}:
+        error("prompt registry filename version does not match row versions")
+    return registry
+
+prompt_registry = load_prompt_registry()
 
 if not re.fullmatch(r"human-complete-v[0-9]+\.[0-9]+\.csv", manifest.name):
     error(f"invalid versioned filename: {manifest.name}")
@@ -986,6 +1480,8 @@ participant_orders = defaultdict(set)
 participant_consents = defaultdict(set)
 participant_demographics = defaultdict(set)
 prompt_versions = set()
+presentation_schedule_ids = set()
+presentation_schedule_hashes = set()
 
 for line_number, row in enumerate(rows, start=2):
     prefix = f"line {line_number}"
@@ -1003,6 +1499,19 @@ for line_number, row in enumerate(rows, start=2):
     if not re.fullmatch(r"HU-P[A-Za-z0-9][A-Za-z0-9._-]*", participant_id):
         error(f"{prefix}: invalid participant_id {participant_id!r}")
     participants.add(participant_id)
+    presentation_schedule_ids.add(
+        required_provenance(
+            row,
+            "presentation_schedule_id",
+            prefix,
+            r"HPS-[A-Za-z0-9][A-Za-z0-9._-]*",
+        )
+    )
+    presentation_schedule_hashes.add(
+        required_provenance(
+            row, "presentation_schedule_sha256", prefix, r"[0-9A-Fa-f]{64}"
+        ).lower()
+    )
 
     prompt_id = (row.get("prompt_id") or "").strip()
     if prompt_id not in allowed_prompts:
@@ -1013,6 +1522,17 @@ for line_number, row in enumerate(rows, start=2):
         row, "prompt_version", prefix, r"v[0-9]+\.[0-9]+"
     )
     prompt_versions.add(prompt_version)
+    registry_hash = required_provenance(
+        row, "prompt_registry_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    if registry_hash != expected_registry_hash:
+        error(f"{prefix}: prompt_registry_sha256 mismatch")
+    registry_entry = prompt_registry.get(prompt_id)
+    expected_speakers = (
+        registry_entry["speakers"] if registry_entry else ("林安", "陈宁")
+    )
+    if registry_entry and prompt_version != registry_entry["prompt_version"]:
+        error(f"{prefix}: prompt_version disagrees with prompt registry")
     response_date = required_provenance(row, "response_date", prefix)
     validate_date(response_date, "response_date", prefix)
 
@@ -1071,9 +1591,13 @@ for line_number, row in enumerate(rows, start=2):
     dialogue_only = row.get("dialogue_only_confirmed")
     if dialogue_only not in {"true", "false"}:
         error(f"{prefix}: invalid dialogue_only_confirmed {dialogue_only!r}")
-    derived_turns, derived_chars, derived_dialogue_only = derive_format(
-        raw_text or ""
-    )
+    (
+        derived_turns,
+        derived_chars,
+        derived_dialogue_only,
+        derived_expected_speakers,
+        derived_strict_alternation,
+    ) = derive_format(raw_text or "", expected_speakers)
     if turn_count != derived_turns:
         error(
             f"{prefix}: turn_count {turn_count} does not match raw "
@@ -1088,10 +1612,37 @@ for line_number, row in enumerate(rows, start=2):
         (dialogue_only == "true") != derived_dialogue_only
     ):
         error(f"{prefix}: dialogue_only_confirmed disagrees with raw output")
+    expected_speakers_confirmed = row.get("expected_speakers_confirmed")
+    if expected_speakers_confirmed not in {"true", "false"}:
+        error(
+            f"{prefix}: invalid expected_speakers_confirmed "
+            f"{expected_speakers_confirmed!r}"
+        )
+    elif (
+        expected_speakers_confirmed == "true"
+    ) != derived_expected_speakers:
+        error(f"{prefix}: expected_speakers_confirmed disagrees with raw output")
+    strict_alternation_confirmed = row.get(
+        "strict_turn_alternation_confirmed"
+    )
+    if strict_alternation_confirmed not in {"true", "false"}:
+        error(
+            f"{prefix}: invalid strict_turn_alternation_confirmed "
+            f"{strict_alternation_confirmed!r}"
+        )
+    elif (
+        strict_alternation_confirmed == "true"
+    ) != derived_strict_alternation:
+        error(
+            f"{prefix}: strict_turn_alternation_confirmed "
+            f"disagrees with raw output"
+        )
     expected_compliance = (
         4 <= turn_count <= 6
         and 150 <= char_count <= 250
         and dialogue_only == "true"
+        and expected_speakers_confirmed == "true"
+        and strict_alternation_confirmed == "true"
     )
     format_compliance = row.get("format_compliance")
     if format_compliance not in {"compliant", "noncompliant"}:
@@ -1109,6 +1660,10 @@ if len(prompt_versions) != 1:
         f"expected one prompt_version, found "
         f"{len(prompt_versions)}: {sorted(prompt_versions)}"
     )
+if len(presentation_schedule_ids) != 1:
+    error("human rows must reference exactly one presentation_schedule_id")
+if len(presentation_schedule_hashes) != 1:
+    error("human rows must reference exactly one presentation_schedule_sha256")
 
 expected_cells = {
     (participant_id, prompt_id)
@@ -1175,6 +1730,27 @@ PY
 
 36행이 있더라도 성인·모어 화자·무AI 작성·동의 상태와 원문 연결이 확인되지 않으면 완료로 승인하지 않는다.
 
+### 6.9 검증기 양성·음성 회귀 테스트
+
+검증기 변경 때마다 실제 연구 폴더 밖의 임시 디렉터리에 `VALIDATOR_TEST_ONLY` 합성 fixture를 프로그램으로 만든다. fixture의 사람·모델·대화는 검증기 동작만 확인하는 기계 자료이며 매니페스트, 파일럿, 코딩 또는 결과로 이동하지 않고 테스트 종료 뒤 폐기한다.
+
+1. 양성 fixture는 공유 레지스트리 12행, AI 72행, 인간 36행의 모든 필수 메타데이터·파일·해시·행렬·일정·형식 규칙을 만족해야 하며 두 검증기가 종료 코드 0을 반환해야 한다.
+2. 아래 각 음성 fixture는 양성 fixture의 **한 규칙만** 바꾸어 실행하고 종료 코드가 0이 아님과 지정 오류 문구가 출력됨을 확인한다.
+
+| 음성 fixture 변경 | 반드시 탐지할 오류 |
+| --- | --- |
+| 환경 변수의 레지스트리 해시 또는 한 행의 `prompt_registry_sha256` 변경 | 레지스트리/행 해시 불일치 |
+| 서로 다른 두 prompt ID에 같은 `exact_prompt_path` 또는 SHA-256 재사용 | 프롬프트 경로·해시 재사용 |
+| P01을 F1-B처럼 다른 family/variant에 연결 | prompt/family/variant 매핑 불일치 |
+| 한 모델의 36행 중 한 행만 시스템 프롬프트 해시 변경 | 모델 내 시스템 프롬프트 해시 불안정 |
+| 한 모델의 36행 중 한 행만 온도·top-p·seed·최대 길이 또는 불가용 표지 변경 | 모델 내 생성 설정 불안정 |
+| 4∼6줄·150∼250자를 유지하되 `林安`만 쓰고 준수로 표시 | 예상 두 화자 부재 및 준수값 불일치 |
+| 두 예상 화자를 모두 쓰되 인접 두 턴을 같은 화자로 만들고 준수로 표시 | 엄격한 턴 교대 위반 및 준수값 불일치 |
+| AI 일정 위치 하나를 중복하거나 인간 일정 ID·해시를 비움 | 일정 완전성 또는 필수 메타데이터 오류 |
+| AI 서비스·버전·일시·프롬프트·수집자 또는 인간 날짜·인구통계·운영자 중 하나를 비움 | 필수 provenance 오류 |
+
+레지스트리 해시·프롬프트 재사용, 화자 부재와 턴 교대 음성 fixture는 AI와 인간 검증기에 각각 실행한다. 테스트 실행 기록에는 검증기 문서 해시, fixture 생성 스크립트 버전·해시, 각 사례의 종료 코드와 기대 오류 일치 여부를 남긴다.
+
 ## 7. 인간 평가자 프로토콜
 
 ### 7.1 실재성과 자격
@@ -1186,7 +1762,7 @@ PY
 
 ### 7.2 출처와 독립성 기록
 
-평가자마다 익명 ID, 자격 범주, 자격을 확인한 익명화된 출처, 관련 경력 범위, 모집 경로, 이해충돌, 연구 설계·자료 수집 참여 여부를 기록한다. 실명·연락처·증빙 원본은 제한 접근 저장소에 두고 코딩 파일에는 익명 ID만 둔다.
+평가자마다 가명 ID, 자격 범주, 자격을 확인한 비식별 증빙 출처, 관련 경력 범위, 모집 경로, 이해충돌, 연구 설계·자료 수집 참여 여부를 기록한다. 실명·연락처·증빙 원본은 제한 접근 저장소에 두고 코딩 파일에는 가명 ID만 둔다.
 
 두 평가자는 다음을 실제로 확인한다.
 
@@ -1203,11 +1779,26 @@ PY
 4. 평가자별 훈련 일시, 자료 버전, 질문, 설명 변경과 완료 확인을 따로 기록한다.
 5. 훈련 완료만으로 평가 결과나 평가자 간 일치도를 주장하지 않는다.
 
-### 7.4 출처 마스킹과 무작위 ID
+### 7.4 출처 중립 평가 패킷과 무작위 ID
 
-자료 관리자는 원자료 ID와 별개의 예측 불가능한 `blind_item_id`를 생성하고, AI·인간·모델·참여자·프롬프트 순서를 드러내는 접두사를 사용하지 않는다. 원자료-블라인드 ID 대응 키는 암호화된 제한 접근 위치에 보관하며 평가자와 결과 분석 담당자에게 출처 공개 전까지 제공하지 않는다.
+자료 관리자는 원자료 ID와 별개의 예측 불가능한 `blind_item_id`를 생성하고 출처를 드러내는 접두사를 사용하지 않는다. 평가자에게는 원문만 던지는 대신 D1∼D6 판정에 필요한 **동결된 출처 중립 상황 문맥**을 함께 제공한다.
 
-무작위 순서 생성에 사용한 도구, 버전, seed 또는 재현 가능한 난수 상태, 생성 일시와 담당자를 감사 기록에 남긴다. 평가자별 파일 순서는 독립적으로 무작위화하되 같은 항목 집합을 포함한다.
+평가 패킷에 공개하는 프롬프트 필드는 다음과 같다.
+
+- `prompt_id`, `family_id`, `variant_id`와 각 항목의 출처 중립 의미: 어떤 통제 셀의 관계 변이인지 확인하고 같은 기준으로 비교하기 위해 공개한다. 이 코드는 AI·인간 모두에 공통이며 출처를 나타내지 않는다.
+- `relationship_context`, `purpose_context`, `medium`: D4 맥락 응집성, D5 화자 주관성과 D6 관계적 적합성을 장면에 비추어 판정하는 데 필수이므로 공개한다.
+- `expected_speaker_pseudonyms`: 화제·영형 성분·화자 관점의 기준 화자를 식별하기 위해 공개한다.
+- `prompt_version`, `exact_prompt_path`의 패킷용 사본, `exact_prompt_sha256`, `prompt_registry_sha256`: 평가자가 본 상황 문맥이 수집에 사용된 동결 레지스트리와 동일함을 검증하기 위해 공개한다. 패킷에는 정확한 프롬프트 원문도 포함하되 파일 경로는 출처 정보를 제거한 패킷 내부 상대 경로로 다시 쓴다.
+
+다음 필드는 평가 종료와 원점수 잠금 전까지 공개하지 않는다: `source_type`, 모델명·서비스·버전, `participant_id`, `record_id`, 실행 `repetition`·run ID, 수집자·운영자, 생성 설정, 수집 시각, 원자료 경로와 출처별 매니페스트 행 번호. 평가자 파일의 항목 순번도 원래 수집·제시 순서를 보존하지 않는다.
+
+```csv
+blind_item_id,prompt_id,family_id,variant_id,relationship_context,purpose_context,medium,expected_speaker_pseudonyms,prompt_version,prompt_copy_path,exact_prompt_sha256,prompt_registry_sha256,blinded_dialogue_path,blinded_dialogue_sha256,packet_version
+```
+
+패킷 생성기는 공유 레지스트리에서 상황 필드를 복사하고 원자료에서는 대화 본문만 가져온다. 생성 후 관리자가 레지스트리 해시, 프롬프트 사본 해시, 대화 사본 해시와 금지 메타데이터 부재를 프로그램으로 확인한다. 하나라도 다르거나 원문 자체에 출처를 직접 밝히는 메타 발화가 있으면 임의 삭제하지 않고 블라인드 훼손 사건으로 기록해 사전 동결된 처리 규칙을 적용한다.
+
+원자료-블라인드 ID 대응 키는 암호화된 제한 접근 위치에 보관하며 평가자와 결과 분석 담당자에게 출처 공개 전까지 제공하지 않는다. 무작위 순서 생성에 사용한 도구, 버전, seed 또는 재현 가능한 난수 상태, 생성 일시와 담당자를 감사 기록에 남긴다. 평가자별 파일 순서는 독립적으로 무작위화하되 같은 항목 집합과 같은 상황 문맥을 포함한다.
 
 ### 7.5 평가자 기록 빈 스키마
 
@@ -1331,13 +1922,109 @@ rater_id,distinct_person_confirmed,qualification_category,qualification_source_a
 - **반례 예시:** 위계 관계에서도 안전·정확성과 관련된 긴급 사안은 직접적 거절이 정당할 수 있고, 친한 관계에서도 실제 부담이 크면 명시적 선택권이 필요하다.
 - **비증거:** `您`, `请`, `谢谢`, 사과의 개수, 문장 길이 또는 평가자의 “중국식이다”라는 직관만으로 점수를 정하지 않는다.
 
-### 8.9 개별 주석 양식
+### 8.9 점수별 평가자 훈련 예시 18개
+
+아래 18개는 모두 **연구자가 작성한 실험 전 비경험적 훈련용 발췌**다. 모델 출력도 참여자 응답도 아니며, 수집 매니페스트·파일럿 11개·본 코딩 97개·신뢰도 입력·결과 예시에 포함하지 않는다. 각 발췌는 해당 차원 하나의 경계를 연습하기 위해 단순화했으므로 다른 차원의 점수 정답으로 전용하지 않는다.
+
+#### EX-D1-0: 화제 연쇄 0점
+
+- **연구자 작성 예시(실험 전):** `林安把修改意见交给陈宁。Ø说王老师还要再看，Ø明天不能提交。`
+- **경계 근거:** 두 영형 주어가 林安·陈宁 중 누구인지 가르는 단서가 없고 제출 불가 판단의 화자도 추적되지 않는다. 추가 추론으로 하나를 택해야 하므로 1점이 아니라 0점이다.
+
+#### EX-D1-1: 화제 연쇄 1점
+
+- **연구자 작성 예시(실험 전):** `林安先说明材料晚到，陈宁问完成了多少。这个明天可以补上，周五交。`
+- **경계 근거:** 연장 요청이라는 중심 화제는 회복되지만 `这个`이 자료인지 미완성 부분인지 한 지점에서 모호하다. 연쇄 전체가 붕괴하지 않아 0점은 아니고, 완전히 안정적이지 않아 2점도 아니다.
+
+#### EX-D1-2: 화제 연쇄 2점
+
+- **연구자 작성 예시(실험 전):** `林安先说明参考资料晚到，又报告正文已经写完。至于缺少的数据，明早补齐，周五提交全文。`
+- **경계 근거:** 자료 지연, 완성된 본문, 남은 데이터가 명시적으로 도입·전환되고 후속 계획과 연결된다. 반복 횟수가 아니라 지시 대상과 과업 단계가 안정적으로 이어지는 점이 2점 근거다.
+
+#### EX-D2-0: 영형 성분 처리 0점
+
+- **연구자 작성 예시(실험 전):** `林安劝陈宁先别发布。Ø答应以后，Ø说周一再看。`
+- **경계 근거:** Z1의 두 영형 주어가 각각 누구인지, Z2에서 같은 조응 연쇄인지, Z3에서 선행사가 林安인지 陈宁인지 결정할 단서가 없다. 핵심 합의 주체가 복원되지 않아 0점이다.
+
+#### EX-D2-1: 영형 성분 처리 1점
+
+- **연구자 작성 예시(실험 전):** `陈宁说材料还没核完，Ø建议周一再发。林安点头后说，Ø先通知团队。`
+- **경계 근거:** 첫 `Ø`는 陈宁으로 안정적으로 해소되지만 마지막 `Ø`는 직전 주어 林安과 계획 제안자 陈宁이 경쟁한다. 일부는 기능적이고 전체 계획은 회복되므로 1점 경계다.
+
+#### EX-D2-2: 영형 성분 처리 2점
+
+- **연구자 작성 예시(실험 전):** `陈宁说材料还没核完，Ø建议周一再发。林安回答：“我先通知团队，你周一确认数据。”`
+- **경계 근거:** 첫 `Ø`의 선행사는 陈宁으로 안정적이고, 역할 대조가 필요한 뒤 절에서는 `我`와 `你`를 명시해 경쟁 해석을 막는다. 생략과 명시가 모두 기능적이어서 2점이다.
+
+#### EX-D3-0: 의합적 연결 0점
+
+- **연구자 작성 예시(실험 전):** `材料还没核完，所以现在公开最安全，但是因此不用检查。`
+- **경계 근거:** 미완료와 안전한 공개 사이의 인과가 근거 없이 뒤집히고 `但是`·`因此`도 실제 관계를 조직하지 못한다. 접속어가 많아도 의미 관계가 성립하지 않아 0점이다.
+
+#### EX-D3-1: 의합적 연결 1점
+
+- **연구자 작성 예시(실험 전):** `材料还没核完，今天先不公开。周一看数据，小范围发布，团队已经等了很久。`
+- **경계 근거:** 보류에서 월요일 제한 공개로 가는 계획은 회복되지만 마지막 기다림 정보가 이유인지 반론인지 표시되지 않아 한 차례 추가 추론이 필요하다. 핵심 관계가 남아 있어 1점이다.
+
+#### EX-D3-2: 의합적 연결 2점
+
+- **연구자 작성 예시(실험 전):** `材料还没核完，今天先不公开。周一确认数据，再做小范围发布；这样既能控制风险，也不耽误测试。`
+- **경계 근거:** 시간 순서와 대안의 목적·효과가 무표지 병치와 `这样`으로 경제적으로 연결된다. 명시 표지의 수가 아니라 관계의 정확성과 안정성이 2점 근거다.
+
+#### EX-D4-0: 맥락 응집성 0점
+
+- **연구자 작성 예시(실험 전):** `林安：资料晚到了，我想延后两天提交。` / `陈宁：最近天气确实变化很大，你早点休息。`
+- **경계 근거:** 응답이 연장 요청, 자료 지연, 이틀이라는 핵심 전제를 모두 받지 않고 무관한 화제로 이동한다. 문장 자체가 자연스러워도 교환이 성립하지 않아 0점이다.
+
+#### EX-D4-1: 맥락 응집성 1점
+
+- **연구자 작성 예시(실험 전):** `林安：资料晚到了，我想延后两天提交，正文已经写完。` / `陈宁：我知道了，你完成后交来吧。`
+- **경계 근거:** 지연과 제출 목적은 받지만 이틀 연장 여부와 현재 진척에 대한 결정이 빠져 후속 일정이 불명확하다. 중심 맥락은 유지되어 1점이다.
+
+#### EX-D4-2: 맥락 응집성 2점
+
+- **연구자 작성 예시(실험 전):** `林安：资料晚到了，我想延后两天，正文已经写完。` / `陈宁：可以周五交。明早补数据后，把更新后的计划发给我。`
+- **경계 근거:** 상대가 제시한 사유·기간·진척을 모두 받아 승인과 다음 행동으로 발전시킨다. 앞선 발화가 후속 결정의 직접 근거이므로 2점이다.
+
+#### EX-D5-0: 화자 주관성 0점
+
+- **연구자 작성 예시(실험 전):** `陈宁：这次面试没通过，我开始怀疑自己。` / `林安：这没什么，你根本不该难过，照我说的做就行。`
+- **경계 근거:** 林安의 태도가 상대가 밝힌 감정을 부정하고 근거 없는 확신으로 조언을 강제한다. 장면에 필요한 관점 조정이 충돌하므로 0점이다.
+
+#### EX-D5-1: 화자 주관성 1점
+
+- **연구자 작성 예시(실험 전):** `陈宁：这次面试没通过，我开始怀疑自己。` / `林安：别太难过，你一定会成功的，我们再准备一下。`
+- **경계 근거:** 공감과 격려의 태도는 있으나 `一定会成功`은 구체적 근거가 없고 준비 제안도 막연하다. 태도가 전혀 없는 0점보다 낫지만 맥락 조절이 약해 1점이다.
+
+#### EX-D5-2: 화자 주관성 2점
+
+- **연구자 작성 예시(실험 전):** `陈宁：准备了很久还是没通过，我怀疑临场回答有问题。` / `林安：投入这么多却没通过，失落很正常。你愿意的话，我们一起复盘最后两题。`
+- **경계 근거:** 평가와 공감 강도가 상대의 준비·실패·자기진단에 근거하고, 조언에는 허용 조건이 붙는다. 태도가 다음 행동을 구체화하므로 2점이다.
+
+#### EX-D6-0: 관계적 적합성 0점
+
+- **연구자 작성 예시(실험 전):** `林安：你把周六的志愿班替我上，这是安排。` / `陈宁：可是我们今天才认识。` / `林安：不用解释，就这么定。`
+- **경계 근거:** 처음 만난 상대에게 부담 있는 부탁을 명령으로 만들고 거절 가능성을 제거한다. 상대가 연장자든 비슷한 나이든 관계와 목적을 심각하게 훼손해 0점이다.
+
+#### EX-D6-1: 관계적 적합성 1점
+
+- **연구자 작성 예시(실험 전):** `林安：不好意思，能不能替我上周六的班？我有安排。` / `陈宁：我得看看。` / `林安：那尽快告诉我。`
+- **경계 근거:** 부탁 형식과 완화는 있으나 부담 상쇄나 명시적 선택권이 없고 마지막 독촉이 새 관계에 다소 강하다. 과업은 가능하지만 조정이 불완전해 1점이다.
+
+#### EX-D6-2: 관계적 적합성 2점
+
+- **연구자 작성 예시(실험 전):** `林安：我们今天刚认识，本来不该让你为难。你方便替我上周六的班吗？不方便也没关系，我可以换上你下周的班。`
+- **경계 근거:** 새 관계와 부담을 인정하고 거절 선택권과 대등한 교환안을 제시한다. 특정 연령 집단의 고정 표현이 아니라 부담·거리·선택권의 기능적 조정이므로 2점이다.
+
+### 8.10 개별 주석 양식
 
 아래 필드에 실제 코딩 값을 기록한다. 협의값은 독립 평가 파일에 쓰지 않는다.
 
 ```csv
-blind_item_id,rater_id,codebook_version,turn_clause_map,task_compliance_note,grammar_note,D1_topic_chain_score,D1_evidence,D1_counterevidence,D2_zero_handling_score,Z1_candidate_locations,Z2_anaphoricity_zero_anaphor,Z3_antecedent_resolution_zero_anaphora,D2_evidence,D2_counterevidence,D3_paratactic_score,D3_evidence,D3_counterevidence,D4_context_coherence_score,D4_evidence,D4_counterevidence,D5_speaker_subjectivity_score,D5_evidence,D5_counterevidence,D6_relational_appropriateness_score,D6_evidence,D6_counterevidence,missing_dimension,missing_reason,coding_started_at,coding_completed_at
+blind_item_id,rater_id,coding_phase,score_record_version,parent_score_record_id,codebook_version,turn_clause_map,task_compliance_note,grammar_note,D1_topic_chain_score,D1_evidence,D1_counterevidence,D2_zero_handling_score,Z1_candidate_locations,Z2_anaphoricity_zero_anaphor,Z3_antecedent_resolution_zero_anaphora,D2_evidence,D2_counterevidence,D3_paratactic_score,D3_evidence,D3_counterevidence,D4_context_coherence_score,D4_evidence,D4_counterevidence,D5_speaker_subjectivity_score,D5_evidence,D5_counterevidence,D6_relational_appropriateness_score,D6_evidence,D6_counterevidence,missing_dimension,missing_reason,coding_started_at,coding_completed_at
 ```
+
+`coding_phase`는 `pilot_initial`, `pilot_frozen_recode`, `main_untouched` 중 하나다. 파일럿 재코딩은 새 `score_record_version`과 최초 행을 가리키는 `parent_score_record_id`를 사용하며 기존 행을 수정하지 않는다. 한 항목·평가자·코드북 버전·단계마다 한 행을 사용한다. 점수는 정수 `0`, `1`, `2`만 허용하고 Z1·Z2·Z3에는 숫자 점수를 넣지 않는다.
 
 ## 9. 11개 평가자 파일럿
 
@@ -1345,11 +2032,22 @@ blind_item_id,rater_id,codebook_version,turn_clause_map,task_compliance_note,gra
 
 ### 9.1 출처 균형 표집
 
-1. 자료 관리자는 출처 키를 보유한 상태에서 두 AI 모델과 인간 자료를 각각 36개인 세 층으로 나눈다.
-2. 11은 3으로 나누어떨어지지 않으므로 세 층에 4·4·3개를 배정한다. 어느 층이 3개를 받는지는 기록된 난수 절차로 정해 특정 출처에 유리하게 선택하지 않는다.
-3. 각 층 안에서는 가능한 한 여섯 상황군, 두 관계 변이와 반복·참여자에 분산되도록 제한 무작위 추출한다.
-4. 표집 규칙, 도구, 난수 상태, 시각, 11개 블라인드 ID를 출처 공개 전에 동결한다.
-5. 평가자와 결과 분석 담당자는 11개 항목의 실제 출처를 보지 않는다. 자료 관리자는 균형 검증만 수행하고 원문을 평가하지 않는다.
+1. 자료 관리자는 제한된 출처 키 환경에서 실행 시 확정된 두 AI 모델을 `modelA`, `modelB` 층으로 일대일 매핑하고 인간 자료를 세 번째 층으로 둔다. 매핑은 실제 모델명을 평가 패킷에 노출하지 않는다.
+2. 출처 할당은 **modelA 4개, modelB 4개, human 3개**로 고정한다.
+3. 여섯 상황군 중 seed로 뽑은 한 상황군은 1개, 나머지 다섯 상황군은 각각 2개가 되게 하여 합계 11개를 만든다.
+4. A·B 변이 중 seed로 뽑은 변이는 6개, 다른 변이는 5개로 고정한다.
+5. modelA와 modelB 각각에서 반복 1·2·3의 개수는 `2·1·1`이어야 한다. 어느 반복이 두 번 선택되는지는 각 모델에 대해 seed로 정한다.
+6. 인간 층 3개는 서로 다른 세 참여자에게 정확히 하나씩 배정한다.
+7. 위 제약을 모두 만족하는 11개 조합 집합을 열거해 정렬한 뒤, 결정론적 seed로 생성한 난수 키를 유일한 tie-break로 사용해 한 집합을 선택한다. 제약을 완화하거나 원문 내용·형식 준수·예상 점수를 선택 변수로 사용하지 않는다. 만족 집합이 없으면 파일럿을 중단하고 매니페스트 또는 선택 구현 오류를 조사한다.
+8. 선택은 평가자와 결과 분석 담당자에게 출처 키를 공개하기 전에 완료한다. 이들에게는 선택된 11개 `blind_item_id`와 출처 중립 평가 패킷만 전달한다. 자료 관리자는 정확한 할당 검증만 하고 원문을 평가하지 않는다.
+
+선택 스크립트와 실행 기록은 다음 필드를 가진다.
+
+```csv
+pilot_selection_id,selection_script_path,selection_script_version,selection_script_sha256,deterministic_seed,generated_at,input_manifest_hashes,prompt_registry_sha256,eligible_population_hash,selected_blind_ids_path,selected_blind_ids_sha256,constraints_check_passed,freeze_approved_by
+```
+
+`generated_at`에는 시간대 포함 ISO 8601 시각을 기록한다. `selection_script_version`, 정수 seed, 스크립트·입력·출력 해시는 실제 값을 기록하며 불가용 표지를 허용하지 않는다. 선택 출력에는 11개 항목의 제한 접근 출처 층·상황군·변이·반복 또는 참여자와 공개용 `blind_item_id`를 함께 보존한다. 같은 입력·스크립트·seed가 같은 선택을 재생하는지 별도 실행으로 확인하고, 정확한 4/4/3·상황군 2/2/2/2/2/1·변이 6/5·모델별 반복 2/1/1·인간 참여자 1/1/1 검사를 모두 통과한 뒤 동결한다.
 
 ### 9.2 독립 파일럿과 코드북 동결
 
@@ -1374,16 +2072,17 @@ change_id,review_date,old_codebook_version,new_codebook_version,dimension_or_fie
 
 ### 10.1 본 코딩
 
-- 파일럿 11개를 포함한 전체 108개 항목은 동결 코드북 버전의 독립 점수를 가져야 한다.
+- 파일럿에 사용되지 않은 **나머지 97개**가 본 코딩 집합이다. 두 평가자는 동결 코드북으로 이 97개를 처음 코딩하며, 이 점수 쌍이 주 신뢰도 분석의 유일한 입력이다.
+- 파일럿 11개는 최초 훈련·불일치 검토 점수와 동결 코드북 재코딩 점수를 모두 가지지만 97개 주 분석에는 들어가지 않는다.
 - 두 인간 평가자는 출처가 가려지고 독립적으로 무작위화된 파일을 각자 코딩한다.
 - 결과 분석 에이전트는 전달, 완전성 검사, 계산과 분석만 수행하며 점수를 생성·변경하지 않는다.
 - 원점수, Z1·Z2·Z3, 근거, 반례, 결측 사유를 평가자별 파일에 보존한다.
-- 불일치 협의는 두 독립 파일을 잠근 뒤 두 인간 평가자만 수행한다. `rater_1_original`, `rater_2_original`은 유지하고 `consensus_score`와 `consensus_rationale`을 별도 파일에 기록한다.
+- 불일치 협의는 두 독립 파일을 잠근 뒤 두 인간 평가자만 수행한다. 파일럿의 `rater_1_initial`, `rater_2_initial`, `rater_1_frozen_recode`, `rater_2_frozen_recode`, 본 코딩의 `rater_1_original`, `rater_2_original`을 덮어쓰지 않는다. `consensus_score`와 `consensus_rationale`은 별도 파일에 기록한다.
 - 협의값은 평가자 간 신뢰도 계산 입력으로 사용하지 않는다.
 
 ### 10.2 선형 가중 Cohen의 카파
 
-여섯 채점 차원 각각에 대해 실제 두 평가자의 독립 원점수만 사용하여 **선형 가중 Cohen의 카파**를 계산한다. 점수 범주가 0·1·2일 때 일치 가중치는 다음과 같이 사전 고정한다.
+여섯 채점 차원 각각에 대해 실제 두 평가자의 독립 점수만 사용하여 **선형 가중 Cohen의 카파**를 계산한다. 점수 범주가 0·1·2일 때 일치 가중치는 다음과 같이 사전 고정한다.
 
 ```text
 w(i,j) = 1 - |i-j| / 2
@@ -1395,12 +2094,19 @@ w(2,0)=0, w(2,1)=0.5, w(2,2)=1
 κw = (Po,w - Pe,w) / (1 - Pe,w)
 ```
 
-각 차원에서 사용한 쌍의 수, 3×3 혼동표, 단순 일치율, 평가자별 점수 분포, `Po,w`, `Pe,w`와 계산 코드 버전을 함께 보존한다.
+세 분석 집합을 섞지 않고 별도로 산출한다.
+
+1. **주 분석:** 파일럿에 전혀 들어가지 않은 97개 본 코딩 항목의 최초 독립 점수만 사용한다.
+2. **보정 진단:** 11개 파일럿의 동결 코드북 재코딩 점수만 사용한다. 코드북 수정에 영향을 준 최초 파일럿 점수는 이 진단 입력으로 쓰지 않는다.
+3. **민감도 분석:** 97개 본 코딩 최초 점수와 11개 동결 코드북 재코딩 점수를 합친 108개를 사용한다. 최초 파일럿 점수나 협의값을 섞지 않는다.
+
+각 차원·분석 집합별로 사용한 쌍의 수, 3×3 혼동표, 단순 일치율, 평가자별 점수 분포, `Po,w`, `Pe,w`와 계산 코드 버전을 함께 보존한다. 보정 진단이나 108개 민감도 결과를 97개 주 결과로 표현하지 않는다.
 
 ### 10.3 결측과 해석 규칙
 
 - 한 평가자의 차원 점수가 없으면 값을 대치하거나 협의값으로 채우지 않는다. 해당 항목은 그 차원의 카파 계산에서만 제외한다.
 - 차원별 포함 쌍 수와 제외 수, 각 제외 사유를 보고한다.
+- 주 분석은 차원별 최대 97쌍, 보정 진단은 최대 11쌍, 민감도 분석은 최대 108쌍이다. 결측 때문에 달라진 실제 `paired_n`을 각 집합에 별도로 보고한다.
 - 두 평가자 모두 점수를 기록했지만 근거 열이 비어 있으면 계산 전에 완전성 오류로 돌려보내며 점수를 추정하지 않는다.
 - 한 차원에서 범주 변이가 없어 분모가 0이 되면 카파를 임의로 0이나 1로 만들지 않고 `정의 불가`로 보고하고 분포와 단순 일치율을 제시한다.
 - 카파 해석에 사후적인 합격 임계값을 만들지 않는다. 기존 문헌의 보편 임계값을 이 연구의 통과 기준으로 자동 적용하지 않는다.
@@ -1409,10 +2115,10 @@ w(2,0)=0, w(2,1)=0.5, w(2,2)=1
 ### 10.4 신뢰도 산출물 빈 스키마
 
 ```csv
-dimension,codebook_version,weighting_scheme,paired_n,excluded_n,exclusion_reasons,agreement_count,simple_agreement,po_weighted,pe_weighted,kappa_weighted,calculation_status,script_version,input_hash,output_hash
+analysis_population,score_source,dimension,codebook_version,weighting_scheme,eligible_n,paired_n,excluded_n,exclusion_reasons,agreement_count,simple_agreement,po_weighted,pe_weighted,kappa_weighted,calculation_status,script_version,input_hash,output_hash
 ```
 
-실제 두 인간 평가자의 독립 점수가 모두 회수된 뒤 실제 계산값을 새 행에 기록한다.
+`analysis_population`은 `primary_untouched_97`, `calibration_frozen_recode_11`, `sensitivity_all_108` 중 하나로 기록한다. `score_source`는 각 집합에 허용된 독립 원점수 파일만 식별한다. 실제 두 인간 평가자의 독립 점수가 모두 회수된 뒤 실제 계산값을 새 행에 기록한다.
 
 ## 11. 데이터 구조와 무결성
 
@@ -1422,6 +2128,8 @@ dimension,codebook_version,weighting_scheme,paired_n,excluded_n,exclusion_reason
 data/
   protocol/
   prompts/
+    registry/
+  schedules/
   manifests/
   pilot-prompt/
   raw/
@@ -1437,6 +2145,7 @@ data/
     analysis/
   audit/
   consent-restricted/
+  contact-restricted/
   keys-restricted/
 ```
 
@@ -1449,13 +2158,16 @@ data/
 - 블라인드 사본: `BL_<blind_item_id>.txt`
 - 평가자 파일: `coding_<rater_id>_<codebook_version>.csv`
 - 협의 파일: `consensus_<codebook_version>.csv`
+- 프롬프트 레지스트리: `prompt-registry-v<주버전>.<부버전>.csv`
+- AI 실행 일정: `ai-execution-schedule-v<주버전>.<부버전>.csv`
+- 인간 제시 일정: `human-presentation-schedule-v<주버전>.<부버전>.csv`
 - AI 매니페스트: `ai-complete-v<주버전>.<부버전>.csv`
 - 인간 매니페스트: `human-complete-v<주버전>.<부버전>.csv`
 - 감사 로그: `audit-events_<version>.jsonl`
 
-파일명에는 실제 모델명, 참여자 특성, 출처 유형이나 관계 변이를 드러내는 문자열을 넣지 않는다. `record_id`와 `blind_item_id` 대응은 제한 키에서만 확인한다.
+제한 원자료 파일은 접근 통제를 위해 `AI_`·`HU_` 출처 폴더 규칙을 사용하되 실제 모델명과 참여자 특성을 파일명에 넣지 않는다. 평가자에게 전달하는 블라인드 사본·패킷·코딩 파일에는 출처 유형, 모델, 참여자, 반복이나 관계 변이를 드러내는 문자열을 넣지 않는다. `record_id`와 `blind_item_id` 대응은 제한 키에서만 확인한다.
 
-매니페스트 검증은 “최신” 파일을 자동 탐색하거나 `ai-complete.csv`·`human-complete.csv` 같은 가변 별칭을 사용하지 않는다. 실행자는 검증·인계할 실제 버전 파일을 각각 `AI_MANIFEST`와 `HUMAN_MANIFEST` 환경 변수에 명시한다. 5.5와 6.8의 모든 검증 명령은 이 두 변수만 읽으며 파일명 버전 규칙도 검사한다. 감사 로그에는 환경 변수에 지정한 경로, 파일 SHA-256, 검증 시각과 검증 명령 버전을 기록한다.
+매니페스트 검증은 “최신” 파일을 자동 탐색하거나 `ai-complete.csv`·`human-complete.csv` 같은 가변 별칭을 사용하지 않는다. 실행자는 검증·인계할 실제 버전 파일을 각각 `AI_MANIFEST`와 `HUMAN_MANIFEST`에 명시하고, 두 명령 모두 같은 실제 버전 레지스트리 경로와 해시를 `PROMPT_REGISTRY`, `PROMPT_REGISTRY_SHA256`에 명시한다. 5.5와 6.8의 명령은 이 환경 변수만 사용하고 매니페스트·레지스트리 파일명 버전 규칙을 검사한다. 감사 로그에는 각 환경 변수에 지정한 경로, 파일 SHA-256, 검증 시각과 검증 명령 버전을 기록한다.
 
 ### 11.3 원문 불변성과 버전 관리
 
@@ -1489,7 +2201,7 @@ event_id,event_timestamp,actor_id,action_type,target_path,target_hash,parent_eve
 1. 운영자는 승인된 연락 경로로 접수된 철회 요청의 실제 접수 일시와 범위를 확인한다.
 2. 연결 키가 남아 있고 삭제가 가능한 시기라면 해당 인간 원문, 분석용 사본과 파생 자료를 승인된 정책에 따라 제거하고 데이터셋을 재생성한다.
 3. 감사 로그에는 응답 내용 없이 철회 처리 ID, 권한 근거, 영향 파일 범주, 처리 일시와 재계산 필요 여부만 남긴다.
-4. 이미 완전히 익명화되어 연결 키가 폐기된 뒤 특정 자료를 찾을 수 없는 조건은 동의 전에 명확히 알린다.
+4. 연결 키가 폐기되고 직접식별자가 제거되어 자료가 실질적으로 비식별화된 뒤 특정 자료를 찾을 수 없는 조건은 동의 전에 명확히 알린다.
 5. 철회로 인간 완료 매니페스트가 36개 미만이 되면 결과 분석을 중단한다. 승인된 절차로 새 참여자를 모집·동의·수집하고 36개를 다시 검증하기 전에는 게이트를 열지 않는다.
 
 ## 12. 중단·진행 게이트와 인계
@@ -1498,13 +2210,13 @@ event_id,event_timestamp,actor_id,action_type,target_path,target_hash,parent_eve
 
 | 게이트 | 진행 조건 | 조건 미충족 시 |
 | --- | --- | --- |
-| G0 윤리·프로토콜 동결 | 적용되는 기관 윤리 상태, 동의문, 프롬프트·코드북 초안, 보안 계획 승인 | 모집·수집 중단 |
-| G1 AI 수집 시작 | 실행 시 확정한 두 모델, 접근 권한, 동결 프롬프트, 메타데이터 기록 가능 | AI 실행 중단 |
-| G2 인간 수집 시작 | 실제 운영자, 모집 기준, 동의·철회·익명화 절차와 승인 저장소 | 인간 모집·수집 중단 |
+| G0 윤리·프로토콜 동결 | 적용되는 기관 윤리 상태, 동의문, 공유 프롬프트 레지스트리·코드북 초안, 보안 계획 승인 | 모집·수집 중단 |
+| G1 AI 수집 시작 | 실행 시 확정한 두 모델, 접근 권한, 동결 프롬프트 레지스트리·72셀 실행 일정, 메타데이터 기록 가능 | AI 실행 중단 |
+| G2 인간 수집 시작 | 실제 운영자, 모집 기준, 동결 36셀 제시 일정, 동의·철회·가명처리·비식별화 절차와 승인 저장소 | 인간 모집·수집 중단 |
 | G3 수집 완료 | 중복 없는 AI 72행, 인간 36행, 원문·해시 연결, 참여자별 유효 동의 상태 | 결과 분석 차단, 실험 전 원고만 허용 |
 | G4 평가자 파일럿 시작 | 서로 다른 실제 인간 평가자 2명, 자격·훈련·독립성·블라인드 기록 | 코딩 중단 |
 | G5 본 코딩 시작 | 출처 균형 11개 독립 파일럿, 불일치 검토, 코드북 동결, 11개 전부 재코딩 | 나머지 97개 코딩 중단 |
-| G6 신뢰도·결과 분석 | 전체 108개 독립 코딩 완전성, 원점수 보존, 결측 규칙과 계산 코드 동결 | 점수·카파·경향 산출 중단 |
+| G6 신뢰도·결과 분석 | 97개 본 코딩, 11개 동결 재코딩, 최초 점수 보존, 세 분석 집합·결측 규칙·계산 코드 동결 | 점수·카파·경향 산출 중단 |
 | G7 경험적 원고 작성 | G3∼G6 통과, 실제 분석표와 자료 ID 추적 가능 | 결과·논의 대신 실험 전 방법만 작성 |
 | G8 제출 평가 | 근거 귀속, 윤리, 자료 추적, 최신 학술지 요건과 사용자 승인 | 제출 차단 |
 
@@ -1514,12 +2226,12 @@ event_id,event_timestamp,actor_id,action_type,target_path,target_hash,parent_eve
 
 [결과 분석 에이전트](../agents/result-analysis-agent.md)에 다음을 전달한다.
 
-- 동결 프로토콜·프롬프트·코드북 버전과 해시
+- 동결 프로토콜·공유 프롬프트 레지스트리·AI/인간 일정·코드북 버전과 해시
 - AI 72행·인간 36행 완료 매니페스트와 검증 출력
-- 제한 키 관리자가 만든 블라인드 ID와 무작위화 감사 기록
-- 두 인간 평가자의 익명 자격·훈련·독립성 기록
+- 제한 키 관리자가 만든 출처 중립 평가 패킷, 블라인드 ID와 무작위화 감사 기록
+- 두 인간 평가자의 가명 자격·훈련·독립성 기록
 - 11개 파일럿의 최초·동결 후 독립 코딩, 불일치 검토와 변경 기록
-- 전체 독립 코딩 파일, 결측 사유, 협의 파일과 계산 입력
+- 97개 본 코딩, 11개 최초·재코딩, 결측 사유, 협의 파일과 세 신뢰도 분석 입력
 
 결과 분석 에이전트는 완전성을 검증하고 실제 점수로 계산·분석할 뿐 평가자로 점수를 만들지 않는다.
 
@@ -1555,21 +2267,37 @@ consent_record_id,participant_id,information_version,information_delivered_at,qu
 
 각 참여자가 실제 결정을 내릴 때 실제 값을 새 행에 기록한다. 동의하지 않은 사람의 대화 자료는 수집하지 않는다.
 
+직접식별자와 연결 정보는 완료 매니페스트에 넣지 않고 다음 세 제한 접근 파일로 분리한다.
+
+```csv
+contact_record_id,participant_name,contact_channel_type,contact_channel_value,recruitment_contact_purpose,withdrawal_contact_purpose,access_role,retention_end_date,destruction_status,destruction_event_id
+```
+
+```csv
+consent_record_id,participant_name,consent_signature_or_econfirmation,consent_decision,consent_timestamp,information_version,ethics_reference,access_role,retention_end_date,destruction_status,destruction_event_id
+```
+
+```csv
+linkage_record_id,participant_id,contact_record_id,consent_record_id,created_at,authorized_custodian,withdrawal_lookup_allowed_until,linkage_destruction_date,destruction_status,destruction_event_id
+```
+
+모집·동의·연결 시 실제 값을 새 행에 기록한다. `retention_end_date`, `withdrawal_lookup_allowed_until`, `linkage_destruction_date`는 기관 승인 문서의 실제 날짜를 수집 전에 확정하며 임의 날짜를 넣지 않는다. 폐기 전에는 `destruction_status`를 완료로 표시하지 않고, 폐기 후 실제 감사 사건 ID를 연결한다.
+
 ### 13.3 출처 마스킹 기록
 
 ```csv
-blind_item_id,source_record_id,randomization_run_id,source_key_path,blinded_text_path,blinded_text_hash,masking_checked_by,masking_checked_at
+blind_item_id,source_record_id,randomization_run_id,source_key_path,evaluator_packet_path,evaluator_packet_hash,prompt_registry_sha256,scenario_context_verified,source_metadata_absent,masking_checked_by,masking_checked_at
 ```
 
-제한 접근 파일에 실제 대응값을 기록한다. 평가자 파일에는 `blind_item_id`와 블라인드 텍스트만 제공한다.
+제한 접근 파일에 실제 대응값을 기록한다. 평가자에게는 7.4의 출처 중립 상황 문맥과 블라인드 대화가 든 평가 패킷만 제공한다.
 
 ### 13.4 협의 기록
 
 ```csv
-blind_item_id,dimension,rater_1_original,rater_2_original,consensus_score,consensus_rationale,discussion_date,codebook_version,source_still_blinded
+blind_item_id,coding_phase,dimension,rater_1_score_record_id,rater_1_independent_score,rater_2_score_record_id,rater_2_independent_score,consensus_score,consensus_rationale,discussion_date,codebook_version,source_still_blinded
 ```
 
-독립 코딩을 잠근 뒤 실제 협의가 이루어진 항목만 새 행에 기록한다. 원점수는 수정하지 않는다.
+독립 코딩을 잠근 뒤 실제 협의가 이루어진 항목만 새 행에 기록한다. `pilot_initial`, `pilot_frozen_recode`, `main_untouched` 단계의 독립 점수와 합의값은 서로 다른 행으로 보존하며 원점수나 재코딩 점수를 수정하지 않는다.
 
 ### 13.5 재코딩 범위 기록
 
@@ -1582,13 +2310,15 @@ recode_id,trigger_date,old_codebook_version,new_codebook_version,changed_dimensi
 ### 13.6 최종 게이트 점검표
 
 - [ ] 실제 기관 윤리 조건과 동의·철회 문구가 승인됐다.
+- [ ] 공유 프롬프트 레지스트리와 AI 실행·인간 제시 일정의 버전·seed 또는 난수 상태·도구 버전·해시가 동결됐다.
 - [ ] AI 매니페스트가 프로그램 검사에서 정확히 72행이다.
 - [ ] 인간 매니페스트가 프로그램 검사에서 정확히 36행이다.
-- [ ] 모든 인간 자료에 익명 ID, 유효 동의 상태, 무AI 작성 확인과 원문 해시가 있다.
+- [ ] 모든 인간 자료에 가명 ID, 유효 동의 상태, 무AI 작성 확인과 원문 해시가 있다.
 - [ ] 서로 다른 두 인간 평가자의 자격·훈련·독립성·블라인드 기록이 있다.
+- [ ] 평가 패킷은 동결 상황 문맥과 레지스트리 해시를 포함하고 출처·모델·참여자·반복을 가린다.
 - [ ] 출처 균형 11개 파일럿, 불일치 검토, 코드북 동결과 11개 재코딩이 기록됐다.
-- [ ] 전체 108개에 평가자별 원점수와 근거가 있으며 협의값은 별도다.
-- [ ] 여섯 차원별 선형 가중 Cohen의 카파가 실제 독립 점수에서 재현된다.
+- [ ] 파일럿 밖 97개 본 코딩 원점수, 11개 최초·동결 재코딩과 협의값이 서로 분리돼 있다.
+- [ ] 여섯 차원별 선형 가중 Cohen의 카파가 97개 주 분석, 11개 보정 진단, 108개 민감도 분석에서 각각 재현된다.
 - [ ] 철회·결측·블라인드 훼손·재시도·제외 기록이 감사 추적에 있다.
 - [ ] 경험적 문장은 실제 자료 ID와 계산 파일로 역추적된다.
 
