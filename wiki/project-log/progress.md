@@ -7,7 +7,7 @@
 - 브랜치: `work/ai-discourse-papers`
 - 워크트리: `/Users/jatu/test2/.worktrees/ai-discourse-papers`
 - 계획 기준: [Shen Xiaolong AI Discourse Papers Implementation Plan](../../docs/superpowers/plans/2026-06-27-shen-xiaolong-ai-discourse-papers.md)
-- 현재 완료 범위: Task 1 근거 원장, Task 2 공유 이론 프레임워크, Task 3 에이전트 정렬과 Task 9 프로젝트 로그
+- 현재 완료 범위: Task 1 근거 원장, Task 2 공유 이론 프레임워크, Task 3 에이전트 정렬, Task 4 실험 키트와 Task 9 프로젝트 로그
 
 ## 9단계 상태
 
@@ -16,8 +16,8 @@
 | 1 | 근거 원장 구축 | 완료 | `239eceb`, `d1a3e3a`, `8c0b923`; 최종 리뷰 `APPROVED` |
 | 2 | 공유 이론 프레임워크 작성 | 완료 | `1443897`; 사양 리뷰와 학술 품질 리뷰 모두 `APPROVED` |
 | 3 | 일곱 에이전트의 이론 기준 정렬 | 완료 | `6509f8f`, `8a34b51`, `765e891`; 사양 리뷰와 최종 품질 리뷰 `APPROVED` |
-| 4 | AI 담화 실험 키트 구축 | 미착수 | 승인된 `765e891` 역할 경계와 6개 채점 차원·3개 비채점 근거 열을 기준으로 12개 프롬프트와 수집·코딩 절차를 작성할 때 시작 |
-| 5 | 장문 원고 작성 | 미착수 | Task 2와 Task 4 산출물이 준비된 뒤 실험 전 원고로 작성 |
+| 4 | AI 담화 실험 키트 구축 | 완료 | `0796ae5`∼`cdf69ab`; 최종 사양·방법론 품질 리뷰 `APPROVED` |
+| 5 | 장문 원고 작성 | 미착수 | 승인된 프레임워크와 `cdf69ab` 키트를 사용하고 실제 자료가 없는 상태를 실험 전 원고로 명시할 때 시작 |
 | 6 | 저널 투고용 압축본 작성 | 미착수 | Task 5 장문 원고의 논증을 8,000∼10,000자로 압축 |
 | 7 | 워크플로와 이전 초안 갱신 | 미착수 | 새 연구 링크를 추가하되 이전 초안 본문은 보존 |
 | 8 | 최종 학술 검증 | 미착수 | Task 2∼7 완료 뒤 오귀속·가공 결과·링크·범위 점검 |
@@ -66,6 +66,36 @@
 
 - 기존 설계, 계획, 근거 원장과 두 차례 수정 이력을 연결하는 지속 가능한 한국어 프로젝트 로그 구조를 추가했다.
 - 이후 단계는 위 상태 표와 각 로그의 갱신 규칙에 따라 기록한다.
+
+## 2026-06-29
+
+### Task 4 실험 키트 초안
+
+- `0796ae5` `Add controlled AI discourse experiment kit`: 12개 프롬프트, 72개 AI·36개 인간 자료 매니페스트, 두 인간 평가자, 6개 채점 차원·3개 비채점 영형 근거 열과 10% 파일럿을 포함한 실험 전 키트를 만들었다.
+- 초기 사양 리뷰는 상황 통제와 AI·인간 매니페스트 검증의 네 항목을 `CHANGES_REQUIRED`로 판정했다.
+
+## 2026-06-30
+
+### Task 4 사양 수정과 방법론 리뷰
+
+- `bc42ee6` `Correct experiment scenarios and manifests`: 대면 매체를 고정하고 연령 비교의 친숙도 혼입을 제거했으며, AI 72행과 인간 36행의 완전한 셀 행렬을 검사하는 버전 매니페스트 검증기를 추가했다.
+- 사양 재리뷰는 AI provenance와 인간 메타데이터 검증의 두 잔여 항목을 `CHANGES_REQUIRED`로 판정했다.
+- `1e5ebb8` `Require complete experiment manifest metadata`: AI 생성 설정·원문·수집자 provenance와 인간 가명 ID·인구통계·운영자·형식 메타데이터를 완전하게 검사하도록 했다. 최종 사양 리뷰는 `APPROVED`였다.
+- 한 차례 방법론 리뷰 실행은 사용량 중단으로 결과를 반환하지 못했다. 이는 판정이 아니며, 뒤의 성공한 리뷰 결과만 상태에 반영했다.
+- 성공한 방법론 품질 리뷰는 블라인딩 문맥, 의미 검증기, 가명처리, 재현 가능한 무작위화, 점수별 훈련 예시 18개와 카파 분석 집합 97/11/108의 여섯 항목을 `CHANGES_REQUIRED`로 판정했다.
+- `c6ab1b1` `Strengthen experiment blinding and reliability design`: 동결 프롬프트 레지스트리와 출처 중립 평가 패킷, 의미 검증, 가명처리·비식별화, 무작위화 감사, 18개 훈련 예시와 주·보정·민감도 카파 분석을 반영했다.
+
+## 2026-07-01
+
+### Task 4 실행성 수정과 최종 승인
+
+- 후속 품질 리뷰에서 일정 재생, 모델·프롬프트·반복 셀별 seed와 파일럿 선택의 비현실적 전수 열거 문제가 확인됐다.
+- `c87b554` `Make experiment schedules and pilot selection executable`: AI·인간 일정을 동결하고 셀별 seed 또는 안정적 `UNAVAILABLE` 규칙을 도입했으나, 실제 생성기 재생과 파일럿 조합 열거 문제는 추가 수정이 필요했다.
+- `13fcac7` `Add reproducible experiment schedule generator`: [일정 생성기](../research/scripts/generate_experiment_schedules.py)와 [생성기 테스트](../research/scripts/test_generate_experiment_schedules.py)를 추가하고 canonical replay, 실제 생성기 provenance와 결정론적 제한 파일럿 선택을 구현했다.
+- 최종 provenance 리뷰는 완성 키트를 여전히 계획 경로로 표시한 에이전트 카드가 운영 추적을 끊는다고 지적했다.
+- `cdf69ab` `Link agents to completed experiment kit`: 일곱 에이전트 카드를 완성된 [AI 담화 실험 키트](../research/ai-discourse-experiment-kit.md)에 연결했다.
+- 현재 키트는 217,245자·3,981줄, 일정 생성기는 12,821자·349줄, 테스트는 7,107자·211줄이다. 생성기 테스트 4건이 통과했으며 최종 사양 및 방법론 품질 리뷰는 `APPROVED`다.
+- Task 5는 승인된 프레임워크와 키트의 근거·역할·재현성 경계를 사용하고, 실제 AI·인간 자료와 점수·카파가 아직 없음을 명시한 실험 전 장문 원고로 시작한다.
 
 ## 재사용 가능한 진행 항목 형식
 
