@@ -9,7 +9,7 @@
 - [공유 이론 프레임워크](../shen-xiaolong-cultural-grammar-framework.md)
 - [신소룡 근거 원장](../research/shen-xiaolong-evidence-ledger.md)
 - [연구 설계 명세](../../docs/superpowers/specs/2026-06-27-shen-xiaolong-ai-discourse-design.md)
-- **계획 경로(실험 키트):** `wiki/research/ai-discourse-experiment-kit.md` - Task 4에서 생성되기 전까지 링크로 만들지 않는다.
+- **실험 키트:** [AI 담화 실험 키트](../research/ai-discourse-experiment-kit.md)
 - [프로젝트 로그 안내](../project-log/README.md)
 
 충돌이 있으면 근거 원장의 귀속·인용 경계를 우선하고, 범위와 표본 설계는 연구 설계 명세를 따른다. 변경 결정과 승인 근거는 프로젝트 로그에 남긴다.
