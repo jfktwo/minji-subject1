@@ -282,22 +282,24 @@ prompt_id,family_id,variant_id,relationship_context,purpose_context,medium,expec
 프롬프트·모델·반복에 정본 순서를 두지 않는다. 모델명이 실행 시 확정되고 프롬프트 레지스트리가 동결된 뒤, 72개 `model_name × prompt_id × repetition` 셀을 한 번에 난수 순열로 만든다. 실제 수집은 성공 여부나 출력 내용에 따라 순서를 바꾸지 않고 이 일정의 `schedule_position`을 따른다. 서비스 장애로 지연되면 원래 위치, 장애 사건과 실제 재개 시각을 보존하며 새 “유리한” 순서를 만들지 않는다.
 
 ```csv
-schedule_position,model_name,prompt_id,repetition
+schedule_position,model_name,prompt_id,repetition,seed_mode,cell_seed
 ```
 
 일정과 별도의 동결 기록에는 다음 헤더를 사용한다.
 
 ```csv
-execution_schedule_id,schedule_path,generator_tool,generator_version,deterministic_seed,captured_rng_state_path,generated_at,generated_by,schedule_sha256,prompt_registry_sha256,freeze_approved_by
+execution_schedule_id,schedule_version,schedule_path,generator_tool,generator_version,generator_script_sha256,order_master_seed,captured_rng_state_path,captured_rng_state_sha256,cell_seed_master_seed,generated_at,generated_by,schedule_sha256,prompt_registry_sha256,freeze_approved_by
 ```
 
-`execution_schedule_id`는 `AIS-`로 시작한다. `generator_tool`과 `generator_version`은 실제 순열 생성 구현을 식별하고, 재현 가능한 정수 seed를 썼으면 `deterministic_seed`에 기록한다. seed 인터페이스가 없으면 `captured_rng_state_path`에 재생 가능한 난수 상태 파일을 기록한다. 둘 중 정확히 하나는 실제 값이어야 하며 불가용 표지를 허용하지 않는다. `generated_at`은 시간대가 포함된 ISO 8601 시각이다. 일정 CSV의 SHA-256과 생성 도구·스크립트 파일의 해시를 동결 감사 기록에 함께 보존한다.
+일정 파일명은 `ai-execution-schedule-v<주버전>.<부버전>.csv`, 동결 기록 파일명은 `ai-execution-schedule-freeze-v<주버전>.<부버전>.csv`다. `execution_schedule_id`는 `AIS-`로 시작한다. `generator_tool`, `generator_version`, `generator_script_sha256`은 실제 순열 생성 구현을 식별한다. 순서 생성에 재현 가능한 정수 seed를 썼으면 `order_master_seed`를 기록하고 RNG 상태를 직접 보존했다면 `captured_rng_state_path`와 그 SHA-256을 기록한다. 두 방식 중 정확히 하나만 사용하며 불가용 표지를 허용하지 않는다. `generated_at`은 시간대가 포함된 ISO 8601 시각이다.
+
+생성 서비스가 seed를 지원하는 모델의 `seed_mode`는 `DERIVED_HMAC_SHA256`이다. `cell_seed_master_seed`와 UTF-8 문자열 `model_name + NUL + prompt_id + NUL + repetition`을 HMAC-SHA256에 넣고 첫 8바이트를 부호 없는 정수로 읽은 뒤 `2^63-1`과 비트 AND한 값을 `cell_seed`로 동결한다. 지원되는 모든 셀의 seed는 서로 달라야 하며, 특히 같은 모델·프롬프트의 반복 1·2·3은 서로 다른 seed여야 한다. 서비스가 seed를 지원하지 않는 모델은 36행 모두 `seed_mode=UNAVAILABLE`, `cell_seed=UNAVAILABLE`로 기록하고 실제 제한 사유를 매니페스트에 남긴다. 이 경우 독립성은 결정론적 seed로 주장하지 않고 새 세션, 메모리 미사용, 서로 다른 실행 ID·시각·원문 provenance로만 기술한다. 일정 순서용 `order_master_seed`와 생성용 `cell_seed_master_seed`는 서로 다른 목적의 서로 다른 값이며 바꾸어 쓰지 않는다.
 
 ### 5.3 각 실행 절차
 
 1. 브라우저·API·앱에서 새 대화를 열고 이전 대화 기록과 메모리 기능을 사용하지 않는다.
 2. 접근 가능한 시스템 프롬프트와 사용자 프롬프트를 원문 그대로 별도 UTF-8 파일에 기록하고 각 경로와 SHA-256을 매니페스트에 연결한다. 시스템 프롬프트가 서비스에서 공개되지 않으면 실제 파일에 `SERVICE_NOT_EXPOSED`만 기록하고 해시를 계산한다. 사용자 프롬프트에는 불가용 표지를 사용할 수 없다.
-3. 온도, top-p, seed, 최대 출력 길이 등 제어 가능한 설정은 각 모델의 36개 실행에서 동일하게 고정한다. 두 서비스가 같은 값을 지원하면 모델 간에도 같게 하고, 지원 범위가 다르면 모델별 동결값과 차이를 기록한다.
+3. 온도, top-p, 최대 출력 길이 등 제어 가능한 설정과 시스템 프롬프트 해시는 각 모델의 36개 실행에서 동일하게 고정한다. 셀별 생성 seed는 고정 설정에서 제외하고 동결 일정의 `cell_seed`를 사용한다.
 4. 서비스가 제어하지 못하게 하는 생성 설정에만 `SERVICE_NOT_EXPOSED` 또는 `USER_CONTROL_UNAVAILABLE`을 기록하고 `uncontrolled_settings_note`에 실제 사유를 쓴다. 이 두 표지는 모델·서비스·버전·실행 일시·프롬프트 버전·파일 경로·해시·수집자 ID 같은 provenance 필드에 사용할 수 없다.
 5. 동일한 동결 사용자 프롬프트를 붙여 넣고 한 번만 생성한다. “더 자연스럽게”, “길이에 맞게” 같은 후속 수정 지시를 보내지 않는다.
 6. 모델명, 서비스, 표시 버전, 날짜, 시각, 시간대, 시스템 프롬프트, 사용자 프롬프트, 설정, 반복 번호와 원문 출력을 기록한다.
@@ -310,7 +312,7 @@ execution_schedule_id,schedule_path,generator_tool,generator_version,determinist
 아래는 헤더만 있는 스키마다. 가상 행을 넣지 않는다. 수집 시 실제 값을 새 행에 기록한다. 원문 본문은 CSV가 아니라 `raw_output_path`가 가리키는 UTF-8 텍스트 파일에 저장한다.
 
 ```csv
-record_id,model_name,service_name,display_version,execution_date,execution_time,timezone,execution_schedule_id,execution_schedule_position,execution_schedule_sha256,prompt_id,prompt_version,prompt_registry_sha256,repetition,new_conversation_confirmed,memory_off_confirmed,temperature,top_p,seed,max_output_setting,uncontrolled_settings_note,system_prompt_exact_path,system_prompt_sha256,user_prompt_exact_path,user_prompt_sha256,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,expected_speakers_confirmed,strict_turn_alternation_confirmed,format_compliance,attempt_status,retry_parent_id,collector_id
+record_id,model_name,service_name,display_version,execution_date,execution_time,timezone,execution_schedule_id,execution_schedule_position,execution_schedule_sha256,prompt_id,prompt_version,prompt_registry_sha256,repetition,new_conversation_confirmed,memory_off_confirmed,temperature,top_p,cell_seed,max_output_setting,uncontrolled_settings_note,system_prompt_exact_path,system_prompt_sha256,user_prompt_exact_path,user_prompt_sha256,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,expected_speakers_confirmed,strict_turn_alternation_confirmed,format_compliance,attempt_status,retry_parent_id,collector_id
 ```
 
 불리언 확인값은 `true`·`false`, 본 표본 생성 성공은 `success`, 형식 준수는 `compliant`·`noncompliant`로 기록한다. `noncompliant`는 제외 지시가 아니라 생성된 원문을 보존하면서 형식 위반을 표시하는 값이다.
@@ -323,9 +325,9 @@ record_id,model_name,service_name,display_version,execution_date,execution_time,
 
 - `temperature`: 0 이상의 숫자 또는 허용 불가용 표지
 - `top_p`: 0 초과 1 이하의 숫자 또는 허용 불가용 표지
-- `seed`: 0 이상의 정수 또는 허용 불가용 표지
+- `cell_seed`: 동결 일정과 같은 0 이상의 정수 또는 정확한 표지 `UNAVAILABLE`
 - `max_output_setting`: 1 이상의 정수 또는 허용 불가용 표지
-- 허용 불가용 표지: `SERVICE_NOT_EXPOSED`, `USER_CONTROL_UNAVAILABLE`
+- 온도·top-p·최대 길이의 허용 불가용 표지: `SERVICE_NOT_EXPOSED`, `USER_CONTROL_UNAVAILABLE`
 - 불가용 표지를 하나라도 쓰면 `uncontrolled_settings_note`에 해당 필드명과 구체적 사유를 기록한다. 모든 설정이 실제 값이면 이 열에 `NONE`을 기록한다.
 
 `turn_count`는 UTF-8 원문을 줄 단위로 나눈 뒤 공백만 있는 줄을 제외한 줄 수다. `char_count`는 원문에서 CJK Unified Ideographs 및 Extension A·Compatibility 범위에 속하는 한자 코드포인트 수다. `dialogue_only_confirmed`는 모든 비어 있지 않은 줄이 레지스트리의 두 예상 화자 중 하나와 콜론으로 시작하고 뒤에 발화 내용이 있을 때만 `true`다. `expected_speakers_confirmed`는 레지스트리의 두 화자가 모두 한 번 이상 나타날 때, `strict_turn_alternation_confirmed`는 인접한 모든 턴의 화자가 다를 때만 `true`다. 검증기는 원문에서 다섯 값을 다시 계산해 기록값과 대조한다. `4∼6턴`, `150∼250자`와 세 불리언이 모두 `true`일 때만 `format_compliance=compliant`이며, 나머지는 원문을 보존한 채 `noncompliant`로 기록한다.
@@ -336,36 +338,44 @@ record_id,model_name,service_name,display_version,execution_date,execution_time,
 
 - [ ] 두 실제 모델명이 모든 행에 기록되어 있고 모델별 행 수가 각각 36이다.
 - [ ] 12개 프롬프트마다 모델별 반복 1·2·3이 정확히 한 번씩 있다.
-- [ ] 동결 AI 실행 일정 ID·해시가 모든 행에서 같고 일정 위치 1∼72가 중복 없이 완전하다.
+- [ ] 버전이 명시된 AI 일정·동결 기록을 열어 해시와 메타데이터를 검증했고, 모든 매니페스트 위치의 모델·프롬프트·반복·셀 seed가 일정과 정확히 같다.
 - [ ] 모든 성공 표본에 서비스·버전·실행 일시·프롬프트 버전·수집자와 시스템·사용자·출력 원문의 경로·SHA-256이 기록되어 있다.
-- [ ] 모델별 36행에서 시스템 프롬프트 해시와 네 생성 설정이 동일하다. 불가용 표지를 쓰는 설정도 같은 표지를 유지하고 사유를 기록한다.
+- [ ] 모델별 36행에서 시스템 프롬프트 해시와 온도·top-p·최대 출력 설정이 동일하다. 지원 모델의 셀 seed는 유도식과 반복별 유일성을 만족하고, 미지원 모델은 36행 모두 `UNAVAILABLE`과 구체적 제한 사유를 가진다.
 - [ ] 실제 턴 수·문자 수·대화문 전용 여부·예상 두 화자의 출현·엄격한 턴 교대와 `format_compliance`가 서로 일치한다.
 - [ ] 길이·형식 위반도 삭제되지 않고 준수 상태만 별도 기록되어 있다.
 - [ ] 실패 시도와 재시도 연결은 본 표본 72행과 별도의 시도 로그에서 추적된다.
 
-`AI_MANIFEST`는 검증할 실제 불변 버전 파일의 경로로 실행자가 명시적으로 설정해야 한다. 파일명은 `ai-complete-v<주버전>.<부버전>.csv` 규칙을 따라야 하며, 명령은 비버전 별칭을 추정하지 않는다.
+`AI_MANIFEST`, `AI_SCHEDULE`, `AI_SCHEDULE_FREEZE`는 검증할 실제 불변 버전 파일의 프로젝트 루트 기준 경로로 실행자가 명시해야 한다. 명령은 비버전 별칭을 추정하지 않는다.
 
 ```bash
 set -eu
 : "${AI_MANIFEST:?AI_MANIFEST를 실제 버전 파일 경로로 설정하시오}"
+: "${AI_SCHEDULE:?AI_SCHEDULE을 실제 버전 파일 경로로 설정하시오}"
+: "${AI_SCHEDULE_FREEZE:?AI_SCHEDULE_FREEZE를 실제 버전 파일 경로로 설정하시오}"
+: "${AI_SCHEDULE_FREEZE_SHA256:?AI_SCHEDULE_FREEZE_SHA256을 설정하시오}"
 : "${PROMPT_REGISTRY:?PROMPT_REGISTRY를 실제 버전 파일 경로로 설정하시오}"
 : "${PROMPT_REGISTRY_SHA256:?PROMPT_REGISTRY_SHA256을 설정하시오}"
 
-python3 - "$AI_MANIFEST" "$PROMPT_REGISTRY" "$PROMPT_REGISTRY_SHA256" <<'PY'
+python3 - "$AI_MANIFEST" "$PROMPT_REGISTRY" "$PROMPT_REGISTRY_SHA256" \
+  "$AI_SCHEDULE" "$AI_SCHEDULE_FREEZE" "$AI_SCHEDULE_FREEZE_SHA256" <<'PY'
 import csv
 import hashlib
+import hmac
 import io
 import math
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import date, time
+from datetime import date, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 manifest = Path(sys.argv[1])
 registry_path = Path(sys.argv[2])
 expected_registry_hash = sys.argv[3].lower()
+schedule_path = Path(sys.argv[4])
+schedule_freeze_path = Path(sys.argv[5])
+expected_schedule_freeze_hash = sys.argv[6].lower()
 project_root = Path.cwd().resolve()
 allowed_prompts = {f"P{number:02d}" for number in range(1, 13)}
 allowed_runs = {"1", "2", "3"}
@@ -396,7 +406,7 @@ required_columns = {
     "memory_off_confirmed",
     "temperature",
     "top_p",
-    "seed",
+    "cell_seed",
     "max_output_setting",
     "uncontrolled_settings_note",
     "system_prompt_exact_path",
@@ -691,7 +701,320 @@ def load_prompt_registry():
         error("prompt registry filename version does not match row versions")
     return registry
 
+def load_versioned_csv(path, filename_pattern, label):
+    filename_match = re.fullmatch(filename_pattern, path.name)
+    if not filename_match:
+        error(f"invalid versioned {label} filename: {path.name}")
+    if path.is_absolute() or ".." in path.parts:
+        error(f"{label} path must be project-root relative and safe")
+        return filename_match, b"", [], []
+    resolved = (project_root / path).resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError:
+        error(f"{label} path escapes project root")
+        return filename_match, b"", [], []
+    if not resolved.is_file():
+        error(f"{label} not found: {path}")
+        return filename_match, b"", [], []
+    payload = resolved.read_bytes()
+    if not payload:
+        error(f"{label} is empty: {path}")
+        return filename_match, payload, [], []
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        error(f"{label} is not UTF-8")
+        return filename_match, payload, [], []
+    reader = csv.DictReader(io.StringIO(text), strict=True)
+    headers = reader.fieldnames or []
+    duplicate_headers = sorted(
+        header for header, count in Counter(headers).items() if count > 1
+    )
+    if duplicate_headers:
+        error(f"{label} duplicate headers: {duplicate_headers}")
+    return filename_match, payload, list(reader), headers
+
+def validate_iso_timestamp(value, field, prefix):
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        error(f"{prefix}: invalid {field} {value!r}")
+        return
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        error(f"{prefix}: {field} must include a UTC offset")
+
+def derive_cell_seed(master_seed, model_name, prompt_id, run_id):
+    message = "\0".join((model_name, prompt_id, run_id)).encode("utf-8")
+    digest = hmac.new(
+        str(master_seed).encode("ascii"), message, hashlib.sha256
+    ).digest()
+    return int.from_bytes(digest[:8], "big") & ((1 << 63) - 1)
+
+def validate_rng_state(freeze_row, prefix):
+    order_seed = (freeze_row.get("order_master_seed") or "").strip()
+    rng_path_value = (freeze_row.get("captured_rng_state_path") or "").strip()
+    rng_hash = (freeze_row.get("captured_rng_state_sha256") or "").strip().lower()
+    if bool(order_seed) == bool(rng_path_value):
+        error(
+            f"{prefix}: exactly one of order_master_seed or "
+            "captured_rng_state_path is required"
+        )
+        return
+    if order_seed:
+        if not nonnegative_integer(order_seed):
+            error(f"{prefix}: invalid order_master_seed {order_seed!r}")
+        if rng_hash:
+            error(f"{prefix}: RNG hash must be blank when master seed is used")
+        return
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", rng_path_value):
+        error(f"{prefix}: invalid captured_rng_state_path")
+        return
+    if not re.fullmatch(r"[0-9A-Fa-f]{64}", rng_hash):
+        error(f"{prefix}: invalid captured_rng_state_sha256")
+        return
+    rng_path = Path(rng_path_value)
+    if rng_path.is_absolute() or ".." in rng_path.parts:
+        error(f"{prefix}: captured RNG state path is unsafe")
+        return
+    resolved = (project_root / rng_path).resolve()
+    if not resolved.is_file():
+        error(f"{prefix}: captured RNG state file not found")
+        return
+    if hashlib.sha256(resolved.read_bytes()).hexdigest() != rng_hash:
+        error(f"{prefix}: captured RNG state SHA-256 mismatch")
+
+def load_execution_schedule():
+    schedule_match, schedule_payload, schedule_rows, schedule_headers = (
+        load_versioned_csv(
+            schedule_path,
+            r"ai-execution-schedule-(v[0-9]+\.[0-9]+)\.csv",
+            "AI execution schedule",
+        )
+    )
+    freeze_match, freeze_payload, freeze_rows, freeze_headers = (
+        load_versioned_csv(
+            schedule_freeze_path,
+            r"ai-execution-schedule-freeze-(v[0-9]+\.[0-9]+)\.csv",
+            "AI execution schedule freeze record",
+        )
+    )
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_schedule_freeze_hash):
+        error("AI_SCHEDULE_FREEZE_SHA256 must be 64 lowercase hex characters")
+    elif hashlib.sha256(freeze_payload).hexdigest() != expected_schedule_freeze_hash:
+        error("AI execution schedule freeze record SHA-256 mismatch")
+
+    required_schedule_headers = {
+        "schedule_position",
+        "model_name",
+        "prompt_id",
+        "repetition",
+        "seed_mode",
+        "cell_seed",
+    }
+    missing_schedule_headers = sorted(
+        required_schedule_headers - set(schedule_headers)
+    )
+    if missing_schedule_headers:
+        error(f"AI execution schedule missing headers: {missing_schedule_headers}")
+    if len(schedule_rows) != 72:
+        error(f"AI execution schedule must contain 72 rows, found {len(schedule_rows)}")
+
+    required_freeze_headers = {
+        "execution_schedule_id",
+        "schedule_version",
+        "schedule_path",
+        "generator_tool",
+        "generator_version",
+        "generator_script_sha256",
+        "order_master_seed",
+        "captured_rng_state_path",
+        "captured_rng_state_sha256",
+        "cell_seed_master_seed",
+        "generated_at",
+        "generated_by",
+        "schedule_sha256",
+        "prompt_registry_sha256",
+        "freeze_approved_by",
+    }
+    missing_freeze_headers = sorted(
+        required_freeze_headers - set(freeze_headers)
+    )
+    if missing_freeze_headers:
+        error(
+            "AI execution schedule freeze record missing headers: "
+            f"{missing_freeze_headers}"
+        )
+    if len(freeze_rows) != 1:
+        error(
+            "AI execution schedule freeze record must contain exactly one "
+            f"data row, found {len(freeze_rows)}"
+        )
+        freeze_row = {}
+    else:
+        freeze_row = freeze_rows[0]
+
+    prefix = "AI execution schedule freeze record"
+    schedule_id = required_provenance(
+        freeze_row,
+        "execution_schedule_id",
+        prefix,
+        r"AIS-[A-Za-z0-9][A-Za-z0-9._-]*",
+    )
+    schedule_version = required_provenance(
+        freeze_row, "schedule_version", prefix, r"v[0-9]+\.[0-9]+"
+    )
+    recorded_schedule_path = required_provenance(
+        freeze_row, "schedule_path", prefix, r"[A-Za-z0-9._/-]+"
+    )
+    if recorded_schedule_path != schedule_path.as_posix():
+        error(f"{prefix}: schedule_path does not match AI_SCHEDULE")
+    required_provenance(freeze_row, "generator_tool", prefix)
+    required_provenance(freeze_row, "generator_version", prefix)
+    required_provenance(
+        freeze_row,
+        "generator_script_sha256",
+        prefix,
+        r"[0-9A-Fa-f]{64}",
+    )
+    required_provenance(freeze_row, "generated_by", prefix)
+    required_provenance(freeze_row, "freeze_approved_by", prefix)
+    generated_at = required_provenance(freeze_row, "generated_at", prefix)
+    validate_iso_timestamp(generated_at, "generated_at", prefix)
+    recorded_schedule_hash = required_provenance(
+        freeze_row, "schedule_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    actual_schedule_hash = hashlib.sha256(schedule_payload).hexdigest()
+    if recorded_schedule_hash != actual_schedule_hash:
+        error("AI execution schedule SHA-256 mismatch")
+    recorded_registry_hash = required_provenance(
+        freeze_row, "prompt_registry_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    if recorded_registry_hash != expected_registry_hash:
+        error(f"{prefix}: prompt_registry_sha256 mismatch")
+    if schedule_match and freeze_match and (
+        schedule_match.group(1) != freeze_match.group(1)
+        or schedule_version != schedule_match.group(1)
+    ):
+        error("AI schedule, freeze record, and schedule_version disagree")
+    validate_rng_state(freeze_row, prefix)
+
+    cell_master_raw = (freeze_row.get("cell_seed_master_seed") or "").strip()
+    cell_master = None
+    if cell_master_raw != "UNAVAILABLE":
+        if not nonnegative_integer(cell_master_raw):
+            error(f"{prefix}: invalid cell_seed_master_seed {cell_master_raw!r}")
+        else:
+            cell_master = int(cell_master_raw)
+    order_master_raw = (freeze_row.get("order_master_seed") or "").strip()
+    if (
+        cell_master is not None
+        and nonnegative_integer(order_master_raw)
+        and int(order_master_raw) == cell_master
+    ):
+        error("order_master_seed and cell_seed_master_seed must be distinct")
+
+    schedule_by_position = {}
+    schedule_cells = Counter()
+    model_modes = defaultdict(set)
+    repetition_seeds = defaultdict(set)
+    derived_seed_owners = {}
+    schedule_models = set()
+    for line_number, row in enumerate(schedule_rows, start=2):
+        row_prefix = f"AI execution schedule line {line_number}"
+        position = parse_count(row, "schedule_position", row_prefix)
+        if not 1 <= position <= 72:
+            error(f"{row_prefix}: schedule_position must be 1-72")
+        elif position in schedule_by_position:
+            error(f"{row_prefix}: duplicate schedule_position {position}")
+        model_name = required_provenance(row, "model_name", row_prefix)
+        prompt_id = required_provenance(
+            row, "prompt_id", row_prefix, r"P(?:0[1-9]|1[0-2])"
+        )
+        run_id = required_provenance(row, "repetition", row_prefix, r"[123]")
+        seed_mode = (row.get("seed_mode") or "").strip()
+        cell_seed = (row.get("cell_seed") or "").strip()
+        if seed_mode not in {"DERIVED_HMAC_SHA256", "UNAVAILABLE"}:
+            error(f"{row_prefix}: invalid seed_mode {seed_mode!r}")
+        if seed_mode == "UNAVAILABLE":
+            if cell_seed != "UNAVAILABLE":
+                error(f"{row_prefix}: unavailable seed mode requires UNAVAILABLE")
+        else:
+            if cell_master is None:
+                error(f"{row_prefix}: derived seed requires cell seed master")
+            elif not nonnegative_integer(cell_seed):
+                error(f"{row_prefix}: invalid derived cell_seed {cell_seed!r}")
+            else:
+                expected_seed = derive_cell_seed(
+                    cell_master, model_name, prompt_id, run_id
+                )
+                if int(cell_seed) != expected_seed:
+                    error(f"{row_prefix}: cell_seed derivation mismatch")
+                previous_owner = derived_seed_owners.get(cell_seed)
+                current_owner = (model_name, prompt_id, run_id)
+                if previous_owner and previous_owner != current_owner:
+                    error(
+                        f"{row_prefix}: derived cell_seed reused by "
+                        f"{previous_owner}"
+                    )
+                derived_seed_owners[cell_seed] = current_owner
+                repetition_seeds[(model_name, prompt_id)].add(cell_seed)
+        schedule_models.add(model_name)
+        model_modes[model_name].add(seed_mode)
+        schedule_cells[(model_name, prompt_id, run_id)] += 1
+        schedule_by_position[position] = {
+            "model_name": model_name,
+            "prompt_id": prompt_id,
+            "repetition": run_id,
+            "seed_mode": seed_mode,
+            "cell_seed": cell_seed,
+        }
+
+    if set(schedule_by_position) != set(range(1, 73)):
+        error("AI execution schedule positions must be exactly 1-72")
+    if len(schedule_models) != 2:
+        error(
+            "AI execution schedule must contain exactly two models, found "
+            f"{sorted(schedule_models)}"
+        )
+    expected_cells = {
+        (model_name, prompt_id, run_id)
+        for model_name in schedule_models
+        for prompt_id in allowed_prompts
+        for run_id in allowed_runs
+    }
+    if set(schedule_cells) != expected_cells or any(
+        count != 1 for count in schedule_cells.values()
+    ):
+        error("AI execution schedule model/prompt/run matrix is incomplete")
+    for model_name, modes in model_modes.items():
+        if len(modes) != 1:
+            error(f"AI schedule model {model_name!r} mixes seed modes")
+    derived_models = {
+        model_name
+        for model_name, modes in model_modes.items()
+        if modes == {"DERIVED_HMAC_SHA256"}
+    }
+    if derived_models and cell_master is None:
+        error("derived seed models require numeric cell_seed_master_seed")
+    if not derived_models and cell_master_raw != "UNAVAILABLE":
+        error("all-unavailable seed schedules require UNAVAILABLE cell seed master")
+    for model_name in derived_models:
+        for prompt_id in allowed_prompts:
+            if len(repetition_seeds[(model_name, prompt_id)]) != 3:
+                error(
+                    f"AI schedule {model_name!r}/{prompt_id} seeds "
+                    "must be unique across repetitions"
+                )
+    return {
+        "schedule_id": schedule_id,
+        "schedule_hash": actual_schedule_hash,
+        "rows_by_position": schedule_by_position,
+        "model_modes": model_modes,
+    }
+
 prompt_registry = load_prompt_registry()
+execution_schedule = load_execution_schedule()
 
 if not re.fullmatch(r"ai-complete-v[0-9]+\.[0-9]+\.csv", manifest.name):
     error(f"invalid versioned filename: {manifest.name}")
@@ -725,6 +1048,7 @@ model_provenance = defaultdict(set)
 user_prompt_artifacts = defaultdict(set)
 model_system_hashes = defaultdict(set)
 model_generation_settings = defaultdict(set)
+model_cell_seed_modes = defaultdict(set)
 execution_schedule_ids = set()
 execution_schedule_hashes = set()
 execution_schedule_positions = set()
@@ -756,19 +1080,21 @@ for line_number, row in enumerate(rows, start=2):
     models.add(model)
     model_provenance[model].add((service, display_version))
 
-    execution_schedule_ids.add(
-        required_provenance(
-            row,
-            "execution_schedule_id",
-            prefix,
-            r"AIS-[A-Za-z0-9][A-Za-z0-9._-]*",
-        )
+    row_schedule_id = required_provenance(
+        row,
+        "execution_schedule_id",
+        prefix,
+        r"AIS-[A-Za-z0-9][A-Za-z0-9._-]*",
     )
-    execution_schedule_hashes.add(
-        required_provenance(
-            row, "execution_schedule_sha256", prefix, r"[0-9A-Fa-f]{64}"
-        ).lower()
-    )
+    execution_schedule_ids.add(row_schedule_id)
+    if row_schedule_id != execution_schedule["schedule_id"]:
+        error(f"{prefix}: execution_schedule_id disagrees with freeze record")
+    row_schedule_hash = required_provenance(
+        row, "execution_schedule_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    execution_schedule_hashes.add(row_schedule_hash)
+    if row_schedule_hash != execution_schedule["schedule_hash"]:
+        error(f"{prefix}: execution_schedule_sha256 mismatch")
     schedule_position = parse_count(row, "execution_schedule_position", prefix)
     if not 1 <= schedule_position <= 72:
         error(f"{prefix}: execution_schedule_position must be 1-72")
@@ -799,6 +1125,13 @@ for line_number, row in enumerate(rows, start=2):
     run_id = (row.get("repetition") or "").strip()
     if run_id not in allowed_runs:
         error(f"{prefix}: invalid repetition {run_id!r}")
+    scheduled = execution_schedule["rows_by_position"].get(schedule_position)
+    if scheduled and (
+        scheduled["model_name"],
+        scheduled["prompt_id"],
+        scheduled["repetition"],
+    ) != (model, prompt_id, run_id):
+        error(f"{prefix}: model/prompt/run disagrees with scheduled position")
 
     required_provenance(
         row, "collector_id", prefix, r"COL-[A-Za-z0-9][A-Za-z0-9._-]*"
@@ -818,10 +1151,26 @@ for line_number, row in enumerate(rows, start=2):
         for field, validator in {
             "temperature": nonnegative_float,
             "top_p": unit_float,
-            "seed": nonnegative_integer,
             "max_output_setting": positive_integer,
         }.items()
     }
+    cell_seed = (row.get("cell_seed") or "").strip()
+    if cell_seed == "UNAVAILABLE":
+        cell_seed_mode = "UNAVAILABLE"
+        setting_markers["cell_seed"] = "UNAVAILABLE"
+    elif nonnegative_integer(cell_seed):
+        cell_seed_mode = "DERIVED_HMAC_SHA256"
+        setting_markers["cell_seed"] = None
+    else:
+        cell_seed_mode = "INVALID"
+        setting_markers["cell_seed"] = None
+        error(f"{prefix}: invalid cell_seed {cell_seed!r}")
+    model_cell_seed_modes[model].add(cell_seed_mode)
+    if scheduled and (
+        cell_seed != scheduled["cell_seed"]
+        or cell_seed_mode != scheduled["seed_mode"]
+    ):
+        error(f"{prefix}: cell_seed disagrees with scheduled cell seed")
 
     system_marker = validate_artifact(
         row,
@@ -856,7 +1205,7 @@ for line_number, row in enumerate(rows, start=2):
     model_generation_settings[model].add(
         tuple(
             row.get(field)
-            for field in ("temperature", "top_p", "seed", "max_output_setting")
+            for field in ("temperature", "top_p", "max_output_setting")
         )
     )
 
@@ -976,6 +1325,8 @@ for model, provenance_values in model_provenance.items():
         error(f"model {model!r} has inconsistent system prompt hashes")
     if len(model_generation_settings[model]) != 1:
         error(f"model {model!r} has inconsistent generation settings")
+    if len(model_cell_seed_modes[model]) != 1:
+        error(f"model {model!r} mixes cell seed modes")
 for prompt_id in allowed_prompts:
     artifacts = user_prompt_artifacts[prompt_id]
     if len(artifacts) != 1:
@@ -1086,16 +1437,16 @@ PY
 프롬프트 번호순이나 하나의 공통 순서를 정본으로 삼지 않는다. 세 참여자의 가명 ID가 배정되고 공유 프롬프트 레지스트리가 동결된 뒤, 참여자별로 P01∼P12의 독립 난수 순열을 생성하여 총 36행의 제시 일정을 수집 전에 동결한다.
 
 ```csv
-participant_id,presentation_order,prompt_id
+schedule_position,participant_id,presentation_order,prompt_id
 ```
 
 일정 동결 기록은 다음 헤더를 사용한다.
 
 ```csv
-presentation_schedule_id,schedule_path,generator_tool,generator_version,deterministic_seed,captured_rng_state_path,generated_at,generated_by,schedule_sha256,prompt_registry_sha256,freeze_approved_by
+presentation_schedule_id,schedule_version,schedule_path,generator_tool,generator_version,generator_script_sha256,order_master_seed,captured_rng_state_path,captured_rng_state_sha256,generated_at,generated_by,schedule_sha256,prompt_registry_sha256,freeze_approved_by
 ```
 
-`presentation_schedule_id`는 `HPS-`로 시작한다. AI 일정과 마찬가지로 실제 생성 도구·버전, 시간대 포함 생성 시각, 일정 파일 SHA-256, 생성 스크립트 해시와 결정론적 정수 seed 또는 재생 가능한 난수 상태 파일 중 정확히 하나를 기록한다. 참여자마다 1∼12 순위와 P01∼P12가 각각 한 번씩 있어야 한다. 응답 내용이나 참여 속도를 보고 순서를 바꾸지 않으며, 중단·재개는 원래 일정 위치와 사건 기록을 유지한다.
+일정 파일명은 `human-presentation-schedule-v<주버전>.<부버전>.csv`, 동결 기록 파일명은 `human-presentation-schedule-freeze-v<주버전>.<부버전>.csv`다. `presentation_schedule_id`는 `HPS-`로 시작한다. AI 일정과 마찬가지로 실제 생성 도구·버전·스크립트 SHA-256, 시간대 포함 생성 시각, 일정 파일 SHA-256과 순서용 정수 master seed 또는 경로·해시가 있는 재생 가능한 RNG 상태 중 정확히 하나를 기록한다. 전체 `schedule_position`은 1∼36, 참여자마다 `presentation_order` 1∼12와 P01∼P12가 각각 한 번씩 있어야 한다. 응답 내용이나 참여 속도를 보고 순서를 바꾸지 않으며, 중단·재개는 원래 일정 위치와 사건 기록을 유지한다.
 
 #### 작성 절차
 
@@ -1111,14 +1462,14 @@ presentation_schedule_id,schedule_path,generator_tool,generator_version,determin
 아래 스키마에는 가상 행을 넣지 않는다. 수집 시 실제 값을 새 행에 기록한다.
 
 ```csv
-record_id,participant_id,presentation_schedule_id,presentation_schedule_sha256,prompt_id,prompt_version,prompt_registry_sha256,presentation_order,response_date,adult_confirmed,native_speaker_confirmed,no_ai_attestation,consent_record_id,consent_status,withdrawal_status,age_band,education_background_category,primary_mandarin_use_region,other_language_background_category,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,expected_speakers_confirmed,strict_turn_alternation_confirmed,format_compliance,operator_id
+record_id,participant_id,presentation_schedule_id,presentation_schedule_position,presentation_schedule_sha256,prompt_id,prompt_version,prompt_registry_sha256,presentation_order,response_date,adult_confirmed,native_speaker_confirmed,no_ai_attestation,consent_record_id,consent_status,withdrawal_status,age_band,education_background_category,primary_mandarin_use_region,other_language_background_category,raw_output_path,raw_sha256,turn_count,char_count,dialogue_only_confirmed,expected_speakers_confirmed,strict_turn_alternation_confirmed,format_compliance,operator_id
 ```
 
 불리언 확인값은 `true`·`false`, 완료 자료의 동의 상태는 `consented`, 철회 상태는 `active`, 형식 준수는 `compliant`·`noncompliant`로 기록한다. 동의 거부·철회 자료는 완료 매니페스트가 아니라 제한 접근 동의·철회 기록에서 관리한다.
 
 `record_id`는 `HU-R` 뒤에, `participant_id`는 `HU-P` 뒤에 영문자·숫자·마침표·밑줄·하이픈만 이어지는 고유 가명 ID로 기록한다. `consent_record_id`는 `CONS-`, 수집 운영자 ID는 `OP-`로 시작하는 고유 ID를 사용한다. 한 참여자의 12행에는 동일한 동의 ID와 동일한 가명 인구통계 범주를 기록한다. 프롬프트 버전은 `v<주버전>.<부버전>`, 응답 날짜는 `YYYY-MM-DD` 형식이다. `raw_output_path`는 프로젝트 루트 기준 상대 경로이며 절대 경로와 `..` 경로 이동을 허용하지 않는다.
 
-모든 행은 하나의 `HPS-` 일정 ID와 실제 일정 파일의 같은 64자리 SHA-256을 기록한다. 검증기는 참여자별 `presentation_order` 1∼12와 P01∼P12의 일대일 대응을 확인하며, 동결 일정 파일과의 대조 결과도 감사 로그에 보존한다.
+모든 행은 하나의 `HPS-` 일정 ID와 실제 일정 파일의 같은 64자리 SHA-256을 기록한다. `presentation_schedule_position` 1∼36의 각 행은 일정의 참여자·제시 순서·프롬프트 튜플과 정확히 같아야 한다.
 
 가명 인구통계 범주는 `AGE-`, `EDU-`, `REGION-`, `LANG-` 뒤에 영문자·숫자·마침표·밑줄·하이픈을 붙인 코드로 기록한다. 함께 사용하는 다른 언어가 없다고 실제 확인한 경우에만 `other_language_background_category`에 `NONE_DECLARED`를 쓸 수 있다. 이 범주와 프롬프트 버전·날짜·운영자 ID에는 AI용 불가용 표지를 사용할 수 없다.
 
@@ -1132,33 +1483,41 @@ record_id,participant_id,presentation_schedule_id,presentation_schedule_sha256,p
 
 - [ ] 서로 다른 참여자 ID가 정확히 3개이고 각 참여자에 12개 프롬프트가 한 번씩 있다.
 - [ ] 각 프롬프트 ID에는 서로 다른 참여자의 응답이 정확히 3개 있다.
-- [ ] 하나의 동결 인간 제시 일정 ID·해시를 참조하고 참여자별 순서 1∼12가 중복 없이 완전하다.
+- [ ] 버전이 명시된 인간 일정·동결 기록을 열어 해시와 메타데이터를 검증했고, 전체 위치 1∼36의 참여자·제시 순서·프롬프트가 일정과 정확히 같다.
 - [ ] `record_id`, 참여자-프롬프트 조합, 원문 경로와 참여자별 동의 ID가 중복되지 않는다.
 - [ ] 모든 완료 행의 프롬프트 버전·응답 날짜·가명 인구통계·운영자 ID가 유효하다.
 - [ ] 모든 완료 행의 성인·모어 화자·무AI 작성 확인, 동의·철회 상태, 원문 경로와 SHA-256이 유효하다.
 - [ ] 실제 턴 수·문자 수·대화문 전용 여부와 `format_compliance`가 서로 일치한다.
 
-`HUMAN_MANIFEST`는 검증할 실제 불변 버전 파일의 경로로 실행자가 명시적으로 설정해야 한다. 파일명은 `human-complete-v<주버전>.<부버전>.csv` 규칙을 따라야 하며, 명령은 비버전 별칭을 추정하지 않는다.
+`HUMAN_MANIFEST`, `HUMAN_SCHEDULE`, `HUMAN_SCHEDULE_FREEZE`는 검증할 실제 불변 버전 파일의 프로젝트 루트 기준 경로로 실행자가 명시해야 한다. 명령은 비버전 별칭을 추정하지 않는다.
 
 ```bash
 set -eu
 : "${HUMAN_MANIFEST:?HUMAN_MANIFEST를 실제 버전 파일 경로로 설정하시오}"
+: "${HUMAN_SCHEDULE:?HUMAN_SCHEDULE을 실제 버전 파일 경로로 설정하시오}"
+: "${HUMAN_SCHEDULE_FREEZE:?HUMAN_SCHEDULE_FREEZE를 실제 버전 파일 경로로 설정하시오}"
+: "${HUMAN_SCHEDULE_FREEZE_SHA256:?HUMAN_SCHEDULE_FREEZE_SHA256을 설정하시오}"
 : "${PROMPT_REGISTRY:?PROMPT_REGISTRY를 실제 버전 파일 경로로 설정하시오}"
 : "${PROMPT_REGISTRY_SHA256:?PROMPT_REGISTRY_SHA256을 설정하시오}"
 
-python3 - "$HUMAN_MANIFEST" "$PROMPT_REGISTRY" "$PROMPT_REGISTRY_SHA256" <<'PY'
+python3 - "$HUMAN_MANIFEST" "$PROMPT_REGISTRY" "$PROMPT_REGISTRY_SHA256" \
+  "$HUMAN_SCHEDULE" "$HUMAN_SCHEDULE_FREEZE" \
+  "$HUMAN_SCHEDULE_FREEZE_SHA256" <<'PY'
 import csv
 import hashlib
 import io
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 manifest = Path(sys.argv[1])
 registry_path = Path(sys.argv[2])
 expected_registry_hash = sys.argv[3].lower()
+schedule_path = Path(sys.argv[4])
+schedule_freeze_path = Path(sys.argv[5])
+expected_schedule_freeze_hash = sys.argv[6].lower()
 project_root = Path.cwd().resolve()
 allowed_prompts = {f"P{number:02d}" for number in range(1, 13)}
 unavailable_markers = {"SERVICE_NOT_EXPOSED", "USER_CONTROL_UNAVAILABLE"}
@@ -1173,6 +1532,7 @@ required_columns = {
     "record_id",
     "participant_id",
     "presentation_schedule_id",
+    "presentation_schedule_position",
     "presentation_schedule_sha256",
     "prompt_id",
     "prompt_version",
@@ -1265,6 +1625,9 @@ def parse_count(row, field, prefix):
         error(f"{prefix}: invalid {field} {value!r}")
         return 0
     return int(value)
+
+def nonnegative_integer(value):
+    return re.fullmatch(r"[0-9]+", value) is not None
 
 def derive_format(text, expected_speakers):
     lines = [line.strip() for line in text.splitlines() if line.strip()]
@@ -1447,7 +1810,265 @@ def load_prompt_registry():
         error("prompt registry filename version does not match row versions")
     return registry
 
+def load_versioned_csv(path, filename_pattern, label):
+    filename_match = re.fullmatch(filename_pattern, path.name)
+    if not filename_match:
+        error(f"invalid versioned {label} filename: {path.name}")
+    if path.is_absolute() or ".." in path.parts:
+        error(f"{label} path must be project-root relative and safe")
+        return filename_match, b"", [], []
+    resolved = (project_root / path).resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError:
+        error(f"{label} path escapes project root")
+        return filename_match, b"", [], []
+    if not resolved.is_file():
+        error(f"{label} not found: {path}")
+        return filename_match, b"", [], []
+    payload = resolved.read_bytes()
+    if not payload:
+        error(f"{label} is empty: {path}")
+        return filename_match, payload, [], []
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        error(f"{label} is not UTF-8")
+        return filename_match, payload, [], []
+    reader = csv.DictReader(io.StringIO(text), strict=True)
+    headers = reader.fieldnames or []
+    duplicate_headers = sorted(
+        header for header, count in Counter(headers).items() if count > 1
+    )
+    if duplicate_headers:
+        error(f"{label} duplicate headers: {duplicate_headers}")
+    return filename_match, payload, list(reader), headers
+
+def validate_iso_timestamp(value, field, prefix):
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        error(f"{prefix}: invalid {field} {value!r}")
+        return
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        error(f"{prefix}: {field} must include a UTC offset")
+
+def validate_rng_state(freeze_row, prefix):
+    order_seed = (freeze_row.get("order_master_seed") or "").strip()
+    rng_path_value = (freeze_row.get("captured_rng_state_path") or "").strip()
+    rng_hash = (freeze_row.get("captured_rng_state_sha256") or "").strip().lower()
+    if bool(order_seed) == bool(rng_path_value):
+        error(
+            f"{prefix}: exactly one of order_master_seed or "
+            "captured_rng_state_path is required"
+        )
+        return
+    if order_seed:
+        if not nonnegative_integer(order_seed):
+            error(f"{prefix}: invalid order_master_seed {order_seed!r}")
+        if rng_hash:
+            error(f"{prefix}: RNG hash must be blank when master seed is used")
+        return
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", rng_path_value):
+        error(f"{prefix}: invalid captured_rng_state_path")
+        return
+    if not re.fullmatch(r"[0-9A-Fa-f]{64}", rng_hash):
+        error(f"{prefix}: invalid captured_rng_state_sha256")
+        return
+    rng_path = Path(rng_path_value)
+    if rng_path.is_absolute() or ".." in rng_path.parts:
+        error(f"{prefix}: captured RNG state path is unsafe")
+        return
+    resolved = (project_root / rng_path).resolve()
+    if not resolved.is_file():
+        error(f"{prefix}: captured RNG state file not found")
+        return
+    if hashlib.sha256(resolved.read_bytes()).hexdigest() != rng_hash:
+        error(f"{prefix}: captured RNG state SHA-256 mismatch")
+
+def load_presentation_schedule():
+    schedule_match, schedule_payload, schedule_rows, schedule_headers = (
+        load_versioned_csv(
+            schedule_path,
+            r"human-presentation-schedule-(v[0-9]+\.[0-9]+)\.csv",
+            "human presentation schedule",
+        )
+    )
+    freeze_match, freeze_payload, freeze_rows, freeze_headers = (
+        load_versioned_csv(
+            schedule_freeze_path,
+            r"human-presentation-schedule-freeze-(v[0-9]+\.[0-9]+)\.csv",
+            "human presentation schedule freeze record",
+        )
+    )
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_schedule_freeze_hash):
+        error("HUMAN_SCHEDULE_FREEZE_SHA256 must be 64 lowercase hex characters")
+    elif hashlib.sha256(freeze_payload).hexdigest() != expected_schedule_freeze_hash:
+        error("human presentation schedule freeze record SHA-256 mismatch")
+
+    required_schedule_headers = {
+        "schedule_position",
+        "participant_id",
+        "presentation_order",
+        "prompt_id",
+    }
+    missing_schedule_headers = sorted(
+        required_schedule_headers - set(schedule_headers)
+    )
+    if missing_schedule_headers:
+        error(
+            "human presentation schedule missing headers: "
+            f"{missing_schedule_headers}"
+        )
+    if len(schedule_rows) != 36:
+        error(
+            "human presentation schedule must contain 36 rows, found "
+            f"{len(schedule_rows)}"
+        )
+
+    required_freeze_headers = {
+        "presentation_schedule_id",
+        "schedule_version",
+        "schedule_path",
+        "generator_tool",
+        "generator_version",
+        "generator_script_sha256",
+        "order_master_seed",
+        "captured_rng_state_path",
+        "captured_rng_state_sha256",
+        "generated_at",
+        "generated_by",
+        "schedule_sha256",
+        "prompt_registry_sha256",
+        "freeze_approved_by",
+    }
+    missing_freeze_headers = sorted(
+        required_freeze_headers - set(freeze_headers)
+    )
+    if missing_freeze_headers:
+        error(
+            "human presentation schedule freeze record missing headers: "
+            f"{missing_freeze_headers}"
+        )
+    if len(freeze_rows) != 1:
+        error(
+            "human presentation schedule freeze record must contain exactly "
+            f"one data row, found {len(freeze_rows)}"
+        )
+        freeze_row = {}
+    else:
+        freeze_row = freeze_rows[0]
+
+    prefix = "human presentation schedule freeze record"
+    schedule_id = required_provenance(
+        freeze_row,
+        "presentation_schedule_id",
+        prefix,
+        r"HPS-[A-Za-z0-9][A-Za-z0-9._-]*",
+    )
+    schedule_version = required_provenance(
+        freeze_row, "schedule_version", prefix, r"v[0-9]+\.[0-9]+"
+    )
+    recorded_schedule_path = required_provenance(
+        freeze_row, "schedule_path", prefix, r"[A-Za-z0-9._/-]+"
+    )
+    if recorded_schedule_path != schedule_path.as_posix():
+        error(f"{prefix}: schedule_path does not match HUMAN_SCHEDULE")
+    required_provenance(freeze_row, "generator_tool", prefix)
+    required_provenance(freeze_row, "generator_version", prefix)
+    required_provenance(
+        freeze_row,
+        "generator_script_sha256",
+        prefix,
+        r"[0-9A-Fa-f]{64}",
+    )
+    required_provenance(freeze_row, "generated_by", prefix)
+    required_provenance(freeze_row, "freeze_approved_by", prefix)
+    generated_at = required_provenance(freeze_row, "generated_at", prefix)
+    validate_iso_timestamp(generated_at, "generated_at", prefix)
+    recorded_schedule_hash = required_provenance(
+        freeze_row, "schedule_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    actual_schedule_hash = hashlib.sha256(schedule_payload).hexdigest()
+    if recorded_schedule_hash != actual_schedule_hash:
+        error("human presentation schedule SHA-256 mismatch")
+    recorded_registry_hash = required_provenance(
+        freeze_row, "prompt_registry_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    if recorded_registry_hash != expected_registry_hash:
+        error(f"{prefix}: prompt_registry_sha256 mismatch")
+    if schedule_match and freeze_match and (
+        schedule_match.group(1) != freeze_match.group(1)
+        or schedule_version != schedule_match.group(1)
+    ):
+        error("human schedule, freeze record, and schedule_version disagree")
+    validate_rng_state(freeze_row, prefix)
+
+    schedule_by_position = {}
+    schedule_cells = Counter()
+    participant_orders = defaultdict(set)
+    schedule_participants = set()
+    for line_number, row in enumerate(schedule_rows, start=2):
+        row_prefix = f"human presentation schedule line {line_number}"
+        position = parse_count(row, "schedule_position", row_prefix)
+        if not 1 <= position <= 36:
+            error(f"{row_prefix}: schedule_position must be 1-36")
+        elif position in schedule_by_position:
+            error(f"{row_prefix}: duplicate schedule_position {position}")
+        participant_id = required_provenance(
+            row,
+            "participant_id",
+            row_prefix,
+            r"HU-P[A-Za-z0-9][A-Za-z0-9._-]*",
+        )
+        presentation_order = required_provenance(
+            row,
+            "presentation_order",
+            row_prefix,
+            r"(?:[1-9]|1[0-2])",
+        )
+        prompt_id = required_provenance(
+            row, "prompt_id", row_prefix, r"P(?:0[1-9]|1[0-2])"
+        )
+        schedule_participants.add(participant_id)
+        participant_orders[participant_id].add(presentation_order)
+        schedule_cells[(participant_id, prompt_id)] += 1
+        schedule_by_position[position] = {
+            "participant_id": participant_id,
+            "presentation_order": presentation_order,
+            "prompt_id": prompt_id,
+        }
+    if set(schedule_by_position) != set(range(1, 37)):
+        error("human presentation schedule positions must be exactly 1-36")
+    if len(schedule_participants) != 3:
+        error(
+            "human presentation schedule must contain exactly three "
+            f"participants, found {sorted(schedule_participants)}"
+        )
+    expected_cells = {
+        (participant_id, prompt_id)
+        for participant_id in schedule_participants
+        for prompt_id in allowed_prompts
+    }
+    if set(schedule_cells) != expected_cells or any(
+        count != 1 for count in schedule_cells.values()
+    ):
+        error("human presentation schedule participant/prompt matrix is incomplete")
+    expected_orders = {str(number) for number in range(1, 13)}
+    for participant_id in schedule_participants:
+        if participant_orders[participant_id] != expected_orders:
+            error(
+                f"human schedule participant {participant_id!r} "
+                "lacks unique presentation orders 1-12"
+            )
+    return {
+        "schedule_id": schedule_id,
+        "schedule_hash": actual_schedule_hash,
+        "rows_by_position": schedule_by_position,
+    }
+
 prompt_registry = load_prompt_registry()
+presentation_schedule = load_presentation_schedule()
 
 if not re.fullmatch(r"human-complete-v[0-9]+\.[0-9]+\.csv", manifest.name):
     error(f"invalid versioned filename: {manifest.name}")
@@ -1482,6 +2103,7 @@ participant_demographics = defaultdict(set)
 prompt_versions = set()
 presentation_schedule_ids = set()
 presentation_schedule_hashes = set()
+presentation_schedule_positions = set()
 
 for line_number, row in enumerate(rows, start=2):
     prefix = f"line {line_number}"
@@ -1499,19 +2121,32 @@ for line_number, row in enumerate(rows, start=2):
     if not re.fullmatch(r"HU-P[A-Za-z0-9][A-Za-z0-9._-]*", participant_id):
         error(f"{prefix}: invalid participant_id {participant_id!r}")
     participants.add(participant_id)
-    presentation_schedule_ids.add(
-        required_provenance(
-            row,
-            "presentation_schedule_id",
-            prefix,
-            r"HPS-[A-Za-z0-9][A-Za-z0-9._-]*",
+    row_schedule_id = required_provenance(
+        row,
+        "presentation_schedule_id",
+        prefix,
+        r"HPS-[A-Za-z0-9][A-Za-z0-9._-]*",
+    )
+    presentation_schedule_ids.add(row_schedule_id)
+    if row_schedule_id != presentation_schedule["schedule_id"]:
+        error(f"{prefix}: presentation_schedule_id disagrees with freeze record")
+    row_schedule_hash = required_provenance(
+        row, "presentation_schedule_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    presentation_schedule_hashes.add(row_schedule_hash)
+    if row_schedule_hash != presentation_schedule["schedule_hash"]:
+        error(f"{prefix}: presentation_schedule_sha256 mismatch")
+    schedule_position = parse_count(
+        row, "presentation_schedule_position", prefix
+    )
+    if not 1 <= schedule_position <= 36:
+        error(f"{prefix}: presentation_schedule_position must be 1-36")
+    elif schedule_position in presentation_schedule_positions:
+        error(
+            f"{prefix}: duplicate presentation_schedule_position "
+            f"{schedule_position}"
         )
-    )
-    presentation_schedule_hashes.add(
-        required_provenance(
-            row, "presentation_schedule_sha256", prefix, r"[0-9A-Fa-f]{64}"
-        ).lower()
-    )
+    presentation_schedule_positions.add(schedule_position)
 
     prompt_id = (row.get("prompt_id") or "").strip()
     if prompt_id not in allowed_prompts:
@@ -1540,6 +2175,16 @@ for line_number, row in enumerate(rows, start=2):
     if order not in {str(number) for number in range(1, 13)}:
         error(f"{prefix}: invalid presentation_order {order!r}")
     participant_orders[participant_id].add(order)
+    scheduled = presentation_schedule["rows_by_position"].get(schedule_position)
+    if scheduled and (
+        scheduled["participant_id"],
+        scheduled["presentation_order"],
+        scheduled["prompt_id"],
+    ) != (participant_id, order, prompt_id):
+        error(
+            f"{prefix}: participant/order/prompt disagrees with "
+            "scheduled position"
+        )
 
     consent_id = (row.get("consent_record_id") or "").strip()
     if not re.fullmatch(r"CONS-[A-Za-z0-9][A-Za-z0-9._-]*", consent_id):
@@ -1664,6 +2309,8 @@ if len(presentation_schedule_ids) != 1:
     error("human rows must reference exactly one presentation_schedule_id")
 if len(presentation_schedule_hashes) != 1:
     error("human rows must reference exactly one presentation_schedule_sha256")
+if presentation_schedule_positions != set(range(1, 37)):
+    error("presentation_schedule_position values must be exactly 1-36")
 
 expected_cells = {
     (participant_id, prompt_id)
@@ -1743,13 +2390,17 @@ PY
 | 서로 다른 두 prompt ID에 같은 `exact_prompt_path` 또는 SHA-256 재사용 | 프롬프트 경로·해시 재사용 |
 | P01을 F1-B처럼 다른 family/variant에 연결 | prompt/family/variant 매핑 불일치 |
 | 한 모델의 36행 중 한 행만 시스템 프롬프트 해시 변경 | 모델 내 시스템 프롬프트 해시 불안정 |
-| 한 모델의 36행 중 한 행만 온도·top-p·seed·최대 길이 또는 불가용 표지 변경 | 모델 내 생성 설정 불안정 |
+| 한 모델의 36행 중 한 행만 온도·top-p·최대 길이 또는 불가용 표지 변경 | 모델 내 통제 설정 불안정 |
+| AI 또는 인간 일정의 한 튜플을 바꾸되 매니페스트는 그대로 유지 | 일정 SHA-256 또는 위치별 튜플 불일치 |
+| 일정 동결 기록 파일은 그대로 두고 기대 동결 기록 SHA-256만 변경 | 동결 기록 SHA-256 불일치 |
+| AI 일정의 유도 seed 하나를 바꾸거나 같은 프롬프트 반복에 seed를 재사용 | 셀 seed 유도식 또는 반복별 유일성 위반 |
+| seed 미지원 모델의 일부 행만 `UNAVAILABLE`이 아니거나 제한 사유를 비움 | 모델 내 seed mode 또는 미제어 설정 기록 오류 |
 | 4∼6줄·150∼250자를 유지하되 `林安`만 쓰고 준수로 표시 | 예상 두 화자 부재 및 준수값 불일치 |
 | 두 예상 화자를 모두 쓰되 인접 두 턴을 같은 화자로 만들고 준수로 표시 | 엄격한 턴 교대 위반 및 준수값 불일치 |
-| AI 일정 위치 하나를 중복하거나 인간 일정 ID·해시를 비움 | 일정 완전성 또는 필수 메타데이터 오류 |
+| AI 일정 위치 하나를 중복하거나 인간 일정 ID·위치·해시를 비움 | 일정 완전성 또는 필수 메타데이터 오류 |
 | AI 서비스·버전·일시·프롬프트·수집자 또는 인간 날짜·인구통계·운영자 중 하나를 비움 | 필수 provenance 오류 |
 
-레지스트리 해시·프롬프트 재사용, 화자 부재와 턴 교대 음성 fixture는 AI와 인간 검증기에 각각 실행한다. 테스트 실행 기록에는 검증기 문서 해시, fixture 생성 스크립트 버전·해시, 각 사례의 종료 코드와 기대 오류 일치 여부를 남긴다.
+레지스트리 해시·프롬프트 재사용, 일정 내용·동결 기록 해시, 화자 부재와 턴 교대 음성 fixture는 AI와 인간 검증기에 각각 실행한다. 테스트 실행 기록에는 검증기 문서 해시, fixture 생성 스크립트 버전·해시, 각 사례의 종료 코드와 기대 오류 일치 여부를 남긴다.
 
 ## 7. 인간 평가자 프로토콜
 
@@ -2038,16 +2689,554 @@ blind_item_id,rater_id,coding_phase,score_record_version,parent_score_record_id,
 4. A·B 변이 중 seed로 뽑은 변이는 6개, 다른 변이는 5개로 고정한다.
 5. modelA와 modelB 각각에서 반복 1·2·3의 개수는 `2·1·1`이어야 한다. 어느 반복이 두 번 선택되는지는 각 모델에 대해 seed로 정한다.
 6. 인간 층 3개는 서로 다른 세 참여자에게 정확히 하나씩 배정한다.
-7. 위 제약을 모두 만족하는 11개 조합 집합을 열거해 정렬한 뒤, 결정론적 seed로 생성한 난수 키를 유일한 tie-break로 사용해 한 집합을 선택한다. 제약을 완화하거나 원문 내용·형식 준수·예상 점수를 선택 변수로 사용하지 않는다. 만족 집합이 없으면 파일럿을 중단하고 매니페스트 또는 선택 구현 오류를 조사한다.
+7. 후보를 정규 튜플로 한 번 정렬하고 master seed 기반 HMAC 키로 결정론적 순서를 부여한다. 아래 스크립트는 그 순서에서 포함 분기를 먼저 시도하고, 남은 후보로 각 quota를 채울 수 없는 분기를 즉시 가지치기하는 백트래킹으로 **첫 유효 집합에서 중단**한다. 가능한 집합 전체를 생성·정렬·열거하지 않는다.
 8. 선택은 평가자와 결과 분석 담당자에게 출처 키를 공개하기 전에 완료한다. 이들에게는 선택된 11개 `blind_item_id`와 출처 중립 평가 패킷만 전달한다. 자료 관리자는 정확한 할당 검증만 하고 원문을 평가하지 않는다.
 
-선택 스크립트와 실행 기록은 다음 필드를 가진다.
+제한 접근 후보 파일은 정확히 108행이며 다음 헤더를 사용한다.
 
 ```csv
-pilot_selection_id,selection_script_path,selection_script_version,selection_script_sha256,deterministic_seed,generated_at,input_manifest_hashes,prompt_registry_sha256,eligible_population_hash,selected_blind_ids_path,selected_blind_ids_sha256,constraints_check_passed,freeze_approved_by
+blind_item_id,source,prompt_id,family_id,variant_id,run_id,participant_id
 ```
 
-`generated_at`에는 시간대 포함 ISO 8601 시각을 기록한다. `selection_script_version`, 정수 seed, 스크립트·입력·출력 해시는 실제 값을 기록하며 불가용 표지를 허용하지 않는다. 선택 출력에는 11개 항목의 제한 접근 출처 층·상황군·변이·반복 또는 참여자와 공개용 `blind_item_id`를 함께 보존한다. 같은 입력·스크립트·seed가 같은 선택을 재생하는지 별도 실행으로 확인하고, 정확한 4/4/3·상황군 2/2/2/2/2/1·변이 6/5·모델별 반복 2/1/1·인간 참여자 1/1/1 검사를 모두 통과한 뒤 동결한다.
+`source`는 `modelA`, `modelB`, `human` 중 하나다. AI 두 층은 각 P01∼P12·run 1∼3 조합을 한 번씩 가지며 `participant_id`는 비운다. 인간 층은 서로 다른 세 가명 참여자·P01∼P12 조합을 한 번씩 가지며 `run_id`는 비운다. `family_id`와 `variant_id`는 공유 레지스트리의 P01/P02=F1-A/B부터 P11/P12=F6-A/B 대응과 일치해야 한다.
+
+선택 출력과 1행 동결 기록은 각각 다음 헤더를 사용한다.
+
+```csv
+selection_order,blind_item_id,source,prompt_id,family_id,variant_id,run_id,participant_id
+```
+
+```csv
+pilot_selection_id,selection_script_path,selection_script_version,selection_script_sha256,master_seed,generated_at,input_path,input_sha256,output_path,output_sha256,prompt_registry_sha256,singleton_family,majority_variant,modelA_doubled_run,modelB_doubled_run,freeze_approved_by
+```
+
+아래 Python을 정확히 `pilot-selector-v1.0.py`로 동결하고 그 실제 경로를 `PILOT_SELECTION_SCRIPT`에 지정한다. 출력·동결 파일은 기존 파일을 덮어쓰지 않는다.
+
+```python
+# PILOT_SELECTOR_BEGIN
+import csv
+import hashlib
+import hmac
+import re
+import sys
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCRIPT_VERSION = "v1.0"
+SOURCES = ("modelA", "modelB", "human")
+FAMILIES = tuple(f"F{number}" for number in range(1, 7))
+VARIANTS = ("A", "B")
+RUNS = ("1", "2", "3")
+PROMPTS = tuple(f"P{number:02d}" for number in range(1, 13))
+CANDIDATE_FIELDS = (
+    "blind_item_id",
+    "source",
+    "prompt_id",
+    "family_id",
+    "variant_id",
+    "run_id",
+    "participant_id",
+)
+OUTPUT_FIELDS = ("selection_order",) + CANDIDATE_FIELDS
+
+def fail(message):
+    raise SystemExit(f"ERROR {message}")
+
+def file_sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def seeded_key(master_seed, label, value):
+    payload = f"{label}\0{value}".encode("utf-8")
+    return hmac.new(
+        str(master_seed).encode("ascii"), payload, hashlib.sha256
+    ).digest()
+
+def seeded_choice(master_seed, label, values):
+    return min(
+        values,
+        key=lambda value: (seeded_key(master_seed, label, value), value),
+    )
+
+def expected_family_variant(prompt_id):
+    number = int(prompt_id[1:])
+    return f"F{(number + 1) // 2}", "A" if number % 2 else "B"
+
+def read_candidates(path):
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, strict=True)
+        if tuple(reader.fieldnames or ()) != CANDIDATE_FIELDS:
+            fail("candidate header mismatch")
+        rows = list(reader)
+    if len(rows) != 108:
+        fail(f"expected 108 candidates, found {len(rows)}")
+    blind_ids = [row["blind_item_id"] for row in rows]
+    if any(not value.strip() for value in blind_ids) or len(set(blind_ids)) != 108:
+        fail("blind_item_id values must be nonblank and unique")
+
+    source_counts = Counter()
+    ai_cells = Counter()
+    human_cells = Counter()
+    human_participants = set()
+    for index, row in enumerate(rows, start=2):
+        source = row["source"]
+        prompt_id = row["prompt_id"]
+        if source not in SOURCES or prompt_id not in PROMPTS:
+            fail(f"candidate line {index}: invalid source or prompt")
+        expected = expected_family_variant(prompt_id)
+        if (row["family_id"], row["variant_id"]) != expected:
+            fail(f"candidate line {index}: family/variant mismatch")
+        source_counts[source] += 1
+        if source in {"modelA", "modelB"}:
+            if row["run_id"] not in RUNS or row["participant_id"]:
+                fail(f"candidate line {index}: invalid AI provenance")
+            ai_cells[(source, prompt_id, row["run_id"])] += 1
+        else:
+            if row["run_id"] or not re.fullmatch(
+                r"HU-P[A-Za-z0-9][A-Za-z0-9._-]*",
+                row["participant_id"],
+            ):
+                fail(f"candidate line {index}: invalid human provenance")
+            human_participants.add(row["participant_id"])
+            human_cells[(row["participant_id"], prompt_id)] += 1
+    if source_counts != Counter({"modelA": 36, "modelB": 36, "human": 36}):
+        fail("source matrix must be 36/36/36")
+    expected_ai = {
+        (source, prompt_id, run_id)
+        for source in ("modelA", "modelB")
+        for prompt_id in PROMPTS
+        for run_id in RUNS
+    }
+    if set(ai_cells) != expected_ai or any(count != 1 for count in ai_cells.values()):
+        fail("AI candidate matrix is incomplete")
+    if len(human_participants) != 3:
+        fail("human candidates require exactly three participants")
+    expected_human = {
+        (participant_id, prompt_id)
+        for participant_id in human_participants
+        for prompt_id in PROMPTS
+    }
+    if set(human_cells) != expected_human or any(
+        count != 1 for count in human_cells.values()
+    ):
+        fail("human candidate matrix is incomplete")
+    return rows, tuple(sorted(human_participants))
+
+def validate_quotas(
+    selected,
+    singleton_family,
+    majority_variant,
+    doubled_runs,
+    human_participants,
+):
+    source_counts = Counter(row["source"] for row in selected)
+    family_counts = Counter(row["family_id"] for row in selected)
+    variant_counts = Counter(row["variant_id"] for row in selected)
+    run_counts = Counter(
+        (row["source"], row["run_id"])
+        for row in selected
+        if row["source"] in {"modelA", "modelB"}
+    )
+    participant_counts = Counter(
+        row["participant_id"] for row in selected if row["source"] == "human"
+    )
+    family_target = Counter({family: 2 for family in FAMILIES})
+    family_target[singleton_family] = 1
+    variant_target = Counter({variant: 5 for variant in VARIANTS})
+    variant_target[majority_variant] = 6
+    run_target = Counter()
+    for source in ("modelA", "modelB"):
+        for run_id in RUNS:
+            run_target[(source, run_id)] = (
+                2 if run_id == doubled_runs[source] else 1
+            )
+    if source_counts != Counter({"modelA": 4, "modelB": 4, "human": 3}):
+        fail("selected source quota mismatch")
+    if family_counts != family_target:
+        fail("selected family quota mismatch")
+    if variant_counts != variant_target:
+        fail("selected variant quota mismatch")
+    if run_counts != run_target:
+        fail("selected AI run quota mismatch")
+    if participant_counts != Counter({value: 1 for value in human_participants}):
+        fail("selected human participant quota mismatch")
+
+def select_pilot_items(rows, master_seed, human_participants):
+    singleton_family = seeded_choice(
+        master_seed, "singleton_family", FAMILIES
+    )
+    majority_variant = seeded_choice(
+        master_seed, "majority_variant", VARIANTS
+    )
+    doubled_runs = {
+        source: seeded_choice(
+            master_seed, f"{source}_doubled_run", RUNS
+        )
+        for source in ("modelA", "modelB")
+    }
+    source_target = Counter({"modelA": 4, "modelB": 4, "human": 3})
+    family_target = Counter({family: 2 for family in FAMILIES})
+    family_target[singleton_family] = 1
+    variant_target = Counter({variant: 5 for variant in VARIANTS})
+    variant_target[majority_variant] = 6
+    run_target = Counter()
+    for source in ("modelA", "modelB"):
+        for run_id in RUNS:
+            run_target[(source, run_id)] = (
+                2 if run_id == doubled_runs[source] else 1
+            )
+    participant_target = Counter({value: 1 for value in human_participants})
+
+    canonical = sorted(
+        rows,
+        key=lambda row: tuple(row[field] for field in CANDIDATE_FIELDS),
+    )
+    ordered = sorted(
+        canonical,
+        key=lambda row: (
+            seeded_key(
+                master_seed,
+                "candidate",
+                "\0".join(row[field] for field in CANDIDATE_FIELDS),
+            ),
+            tuple(row[field] for field in CANDIDATE_FIELDS),
+        ),
+    )
+    selected = []
+    counters = {
+        "source": Counter(),
+        "family": Counter(),
+        "variant": Counter(),
+        "run": Counter(),
+        "participant": Counter(),
+    }
+
+    def dimensions(row):
+        values = [
+            ("source", row["source"], source_target),
+            ("family", row["family_id"], family_target),
+            ("variant", row["variant_id"], variant_target),
+        ]
+        if row["source"] in {"modelA", "modelB"}:
+            values.append(
+                ("run", (row["source"], row["run_id"]), run_target)
+            )
+        else:
+            values.append(
+                ("participant", row["participant_id"], participant_target)
+            )
+        return values
+
+    def fits(row):
+        return all(
+            counters[name][key] < target[key]
+            for name, key, target in dimensions(row)
+        )
+
+    def add(row, delta):
+        for name, key, _target in dimensions(row):
+            counters[name][key] += delta
+
+    def exact():
+        return (
+            counters["source"] == source_target
+            and counters["family"] == family_target
+            and counters["variant"] == variant_target
+            and counters["run"] == run_target
+            and counters["participant"] == participant_target
+        )
+
+    def can_finish(index):
+        if len(selected) > 11 or len(selected) + len(ordered) - index < 11:
+            return False
+        remaining = ordered[index:]
+        checks = (
+            ("source", source_target, lambda row: row["source"]),
+            ("family", family_target, lambda row: row["family_id"]),
+            ("variant", variant_target, lambda row: row["variant_id"]),
+            (
+                "run",
+                run_target,
+                lambda row: (
+                    (row["source"], row["run_id"])
+                    if row["source"] in {"modelA", "modelB"}
+                    else None
+                ),
+            ),
+            (
+                "participant",
+                participant_target,
+                lambda row: (
+                    row["participant_id"] if row["source"] == "human" else None
+                ),
+            ),
+        )
+        for name, target, key_function in checks:
+            available = Counter(
+                key
+                for row in remaining
+                for key in (key_function(row),)
+                if key is not None
+            )
+            for key, required in target.items():
+                need = required - counters[name][key]
+                if need < 0 or available[key] < need:
+                    return False
+        return True
+
+    def backtrack(index):
+        if len(selected) == 11:
+            return list(selected) if exact() else None
+        if index >= len(ordered) or not can_finish(index):
+            return None
+        row = ordered[index]
+        if fits(row):
+            selected.append(row)
+            add(row, 1)
+            result = backtrack(index + 1)
+            if result is not None:
+                return result
+            add(row, -1)
+            selected.pop()
+        return backtrack(index + 1)
+
+    result = backtrack(0)
+    if result is None:
+        fail("no selection satisfies the frozen constraints")
+    validate_quotas(
+        result,
+        singleton_family,
+        majority_variant,
+        doubled_runs,
+        human_participants,
+    )
+    return result, singleton_family, majority_variant, doubled_runs
+
+def main():
+    if len(sys.argv) != 8:
+        fail(
+            "usage: pilot-selector-v1.0.py CANDIDATES OUTPUT FREEZE "
+            "SELECTION_ID MASTER_SEED REGISTRY_SHA256 APPROVER_ID"
+        )
+    candidate_path, output_path, freeze_path = map(Path, sys.argv[1:4])
+    selection_id = sys.argv[4]
+    master_seed_raw, registry_hash, approver_id = sys.argv[5:8]
+    script_path = Path(__file__).resolve()
+    if script_path.name != f"pilot-selector-{SCRIPT_VERSION}.py":
+        fail("script filename/version mismatch")
+    if not re.fullmatch(r"[0-9]+", master_seed_raw):
+        fail("master seed must be a nonnegative integer")
+    if not re.fullmatch(r"[0-9a-f]{64}", registry_hash):
+        fail("registry SHA-256 must be lowercase hexadecimal")
+    if not re.fullmatch(r"PSEL-[A-Za-z0-9][A-Za-z0-9._-]*", selection_id):
+        fail("invalid pilot_selection_id")
+    if not approver_id.strip():
+        fail("freeze approver ID is required")
+    for path, pattern, label in (
+        (candidate_path, rf"pilot-candidates-{SCRIPT_VERSION}\.csv", "input"),
+        (output_path, rf"pilot-selection-{SCRIPT_VERSION}\.csv", "output"),
+        (
+            freeze_path,
+            rf"pilot-selection-freeze-{SCRIPT_VERSION}\.csv",
+            "freeze",
+        ),
+    ):
+        if not re.fullmatch(pattern, path.name):
+            fail(f"{label} filename/version mismatch")
+    if output_path.exists() or freeze_path.exists():
+        fail("output and freeze paths must not already exist")
+    rows, human_participants = read_candidates(candidate_path)
+    result, singleton, majority, doubled = select_pilot_items(
+        rows, int(master_seed_raw), human_participants
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("x", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=OUTPUT_FIELDS)
+        writer.writeheader()
+        for order, row in enumerate(result, start=1):
+            writer.writerow({"selection_order": order, **row})
+    output_hash = file_sha256(output_path)
+    freeze_fields = (
+        "pilot_selection_id",
+        "selection_script_path",
+        "selection_script_version",
+        "selection_script_sha256",
+        "master_seed",
+        "generated_at",
+        "input_path",
+        "input_sha256",
+        "output_path",
+        "output_sha256",
+        "prompt_registry_sha256",
+        "singleton_family",
+        "majority_variant",
+        "modelA_doubled_run",
+        "modelB_doubled_run",
+        "freeze_approved_by",
+    )
+    freeze_row = {
+        "pilot_selection_id": selection_id,
+        "selection_script_path": script_path.as_posix(),
+        "selection_script_version": SCRIPT_VERSION,
+        "selection_script_sha256": file_sha256(script_path),
+        "master_seed": master_seed_raw,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "input_path": candidate_path.resolve().as_posix(),
+        "input_sha256": file_sha256(candidate_path),
+        "output_path": output_path.resolve().as_posix(),
+        "output_sha256": output_hash,
+        "prompt_registry_sha256": registry_hash,
+        "singleton_family": singleton,
+        "majority_variant": majority,
+        "modelA_doubled_run": doubled["modelA"],
+        "modelB_doubled_run": doubled["modelB"],
+        "freeze_approved_by": approver_id,
+    }
+    with freeze_path.open("x", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=freeze_fields)
+        writer.writeheader()
+        writer.writerow(freeze_row)
+    print(
+        f"PASS pilot selection: selected={len(result)} "
+        f"input_sha256={freeze_row['input_sha256']} "
+        f"output_sha256={output_hash}"
+    )
+
+if __name__ == "__main__":
+    main()
+# PILOT_SELECTOR_END
+```
+
+실행 시 실제 버전 경로·ID·seed·승인자를 명시한다.
+
+```bash
+set -eu
+: "${PILOT_SELECTION_SCRIPT:?버전이 명시된 선택 스크립트 경로를 설정하시오}"
+: "${PILOT_CANDIDATES:?버전이 명시된 108행 후보 파일을 설정하시오}"
+: "${PILOT_OUTPUT:?버전이 명시된 선택 출력 경로를 설정하시오}"
+: "${PILOT_FREEZE:?버전이 명시된 동결 기록 경로를 설정하시오}"
+: "${PILOT_SELECTION_ID:?실제 PSEL- ID를 설정하시오}"
+: "${PILOT_MASTER_SEED:?비음수 정수 master seed를 설정하시오}"
+: "${PROMPT_REGISTRY_SHA256:?동결 레지스트리 SHA-256을 설정하시오}"
+: "${PILOT_APPROVER_ID:?실제 승인자 ID를 설정하시오}"
+
+python3 "$PILOT_SELECTION_SCRIPT" \
+  "$PILOT_CANDIDATES" "$PILOT_OUTPUT" "$PILOT_FREEZE" \
+  "$PILOT_SELECTION_ID" "$PILOT_MASTER_SEED" \
+  "$PROMPT_REGISTRY_SHA256" "$PILOT_APPROVER_ID"
+```
+
+같은 입력·스크립트·master seed를 별도 빈 출력 경로에서 재실행하면 선택 출력 SHA-256이 같아야 한다. `generated_at` 때문에 동결 기록 자체의 해시는 달라질 수 있으므로 재현성 비교 대상은 선택 출력이다. 스크립트는 정확한 4/4/3·상황군 2/2/2/2/2/1·변이 6/5·모델별 반복 2/1/1·인간 참여자 1/1/1을 내부 검증한 뒤에만 파일을 동결한다.
+
+#### 선택기 실행 검증 fixture
+
+아래 fixture는 검증 전용 합성 후보이며 연구 자료로 이동하지 않는다. 실행 시간을 출력하고 11개 quota를 독립적으로 다시 검사한다.
+
+```bash
+set -eu
+: "${PILOT_SELECTION_SCRIPT:?pilot-selector-v1.0.py 경로를 설정하시오}"
+case "$PILOT_SELECTION_SCRIPT" in
+  */pilot-selector-v1.0.py|pilot-selector-v1.0.py) ;;
+  *) echo "ERROR selector filename/version mismatch" >&2; exit 1 ;;
+esac
+
+fixture_dir=$(mktemp -d)
+trap 'rm -rf "$fixture_dir"' EXIT
+candidate="$fixture_dir/pilot-candidates-v1.0.csv"
+output="$fixture_dir/pilot-selection-v1.0.csv"
+freeze="$fixture_dir/pilot-selection-freeze-v1.0.csv"
+
+python3 - "$candidate" <<'PY'
+import csv
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+fields = (
+    "blind_item_id",
+    "source",
+    "prompt_id",
+    "family_id",
+    "variant_id",
+    "run_id",
+    "participant_id",
+)
+rows = []
+for source in ("modelA", "modelB"):
+    for number in range(1, 13):
+        for run_id in ("1", "2", "3"):
+            rows.append({
+                "blind_item_id": f"VALIDATOR_TEST_ONLY-{source}-{number}-{run_id}",
+                "source": source,
+                "prompt_id": f"P{number:02d}",
+                "family_id": f"F{(number + 1) // 2}",
+                "variant_id": "A" if number % 2 else "B",
+                "run_id": run_id,
+                "participant_id": "",
+            })
+for participant_id in ("HU-PTEST1", "HU-PTEST2", "HU-PTEST3"):
+    for number in range(1, 13):
+        rows.append({
+            "blind_item_id": (
+                f"VALIDATOR_TEST_ONLY-{participant_id}-{number}"
+            ),
+            "source": "human",
+            "prompt_id": f"P{number:02d}",
+            "family_id": f"F{(number + 1) // 2}",
+            "variant_id": "A" if number % 2 else "B",
+            "run_id": "",
+            "participant_id": participant_id,
+        })
+with path.open("x", encoding="utf-8", newline="") as handle:
+    writer = csv.DictWriter(handle, fieldnames=fields)
+    writer.writeheader()
+    writer.writerows(rows)
+PY
+
+/usr/bin/time -p python3 "$PILOT_SELECTION_SCRIPT" \
+  "$candidate" "$output" "$freeze" PSEL-VALIDATOR-TEST 424242 \
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+  APPROVER-VALIDATOR-TEST
+
+python3 - "$output" "$freeze" <<'PY'
+import csv
+import sys
+from collections import Counter
+from pathlib import Path
+
+output_rows = list(
+    csv.DictReader(Path(sys.argv[1]).open(encoding="utf-8"))
+)
+freeze_rows = list(
+    csv.DictReader(Path(sys.argv[2]).open(encoding="utf-8"))
+)
+assert len(output_rows) == 11
+assert len(freeze_rows) == 1
+freeze = freeze_rows[0]
+assert Counter(row["source"] for row in output_rows) == Counter(
+    {"modelA": 4, "modelB": 4, "human": 3}
+)
+families = Counter(row["family_id"] for row in output_rows)
+assert sorted(families.values()) == [1, 2, 2, 2, 2, 2]
+assert families[freeze["singleton_family"]] == 1
+variants = Counter(row["variant_id"] for row in output_rows)
+assert sorted(variants.values()) == [5, 6]
+assert variants[freeze["majority_variant"]] == 6
+for source in ("modelA", "modelB"):
+    runs = Counter(
+        row["run_id"] for row in output_rows if row["source"] == source
+    )
+    assert sorted(runs.values()) == [1, 1, 2]
+    assert runs[freeze[f"{source}_doubled_run"]] == 2
+humans = Counter(
+    row["participant_id"]
+    for row in output_rows
+    if row["source"] == "human"
+)
+assert sorted(humans.values()) == [1, 1, 1]
+print("PASS pilot selector fixture: exact quotas verified")
+PY
+```
 
 ### 9.2 독립 파일럿과 코드북 동결
 
@@ -2160,14 +3349,19 @@ data/
 - 협의 파일: `consensus_<codebook_version>.csv`
 - 프롬프트 레지스트리: `prompt-registry-v<주버전>.<부버전>.csv`
 - AI 실행 일정: `ai-execution-schedule-v<주버전>.<부버전>.csv`
+- AI 일정 동결 기록: `ai-execution-schedule-freeze-v<주버전>.<부버전>.csv`
 - 인간 제시 일정: `human-presentation-schedule-v<주버전>.<부버전>.csv`
+- 인간 일정 동결 기록: `human-presentation-schedule-freeze-v<주버전>.<부버전>.csv`
+- 파일럿 선택 스크립트: `pilot-selector-v<주버전>.<부버전>.py`
+- 파일럿 선택 출력: `pilot-selection-v<주버전>.<부버전>.csv`
+- 파일럿 선택 동결 기록: `pilot-selection-freeze-v<주버전>.<부버전>.csv`
 - AI 매니페스트: `ai-complete-v<주버전>.<부버전>.csv`
 - 인간 매니페스트: `human-complete-v<주버전>.<부버전>.csv`
 - 감사 로그: `audit-events_<version>.jsonl`
 
 제한 원자료 파일은 접근 통제를 위해 `AI_`·`HU_` 출처 폴더 규칙을 사용하되 실제 모델명과 참여자 특성을 파일명에 넣지 않는다. 평가자에게 전달하는 블라인드 사본·패킷·코딩 파일에는 출처 유형, 모델, 참여자, 반복이나 관계 변이를 드러내는 문자열을 넣지 않는다. `record_id`와 `blind_item_id` 대응은 제한 키에서만 확인한다.
 
-매니페스트 검증은 “최신” 파일을 자동 탐색하거나 `ai-complete.csv`·`human-complete.csv` 같은 가변 별칭을 사용하지 않는다. 실행자는 검증·인계할 실제 버전 파일을 각각 `AI_MANIFEST`와 `HUMAN_MANIFEST`에 명시하고, 두 명령 모두 같은 실제 버전 레지스트리 경로와 해시를 `PROMPT_REGISTRY`, `PROMPT_REGISTRY_SHA256`에 명시한다. 5.5와 6.8의 명령은 이 환경 변수만 사용하고 매니페스트·레지스트리 파일명 버전 규칙을 검사한다. 감사 로그에는 각 환경 변수에 지정한 경로, 파일 SHA-256, 검증 시각과 검증 명령 버전을 기록한다.
+매니페스트 검증은 “최신” 파일을 자동 탐색하거나 가변 별칭을 사용하지 않는다. 실행자는 실제 버전 매니페스트·일정·일정 동결 기록 경로와 동결 기록 SHA-256을 AI/HUMAN 환경 변수에 각각 명시하고, 두 명령 모두 같은 실제 버전 레지스트리 경로·해시를 사용한다. 5.5와 6.8의 명령은 모든 파일명 버전, 일정 파일 해시와 동결 기록 자체의 외부 기대 해시를 검사한다. 감사 로그에는 각 환경 변수의 경로·해시, 검증 시각과 검증 명령 버전을 기록한다.
 
 ### 11.3 원문 불변성과 버전 관리
 
@@ -2211,11 +3405,11 @@ event_id,event_timestamp,actor_id,action_type,target_path,target_hash,parent_eve
 | 게이트 | 진행 조건 | 조건 미충족 시 |
 | --- | --- | --- |
 | G0 윤리·프로토콜 동결 | 적용되는 기관 윤리 상태, 동의문, 공유 프롬프트 레지스트리·코드북 초안, 보안 계획 승인 | 모집·수집 중단 |
-| G1 AI 수집 시작 | 실행 시 확정한 두 모델, 접근 권한, 동결 프롬프트 레지스트리·72셀 실행 일정, 메타데이터 기록 가능 | AI 실행 중단 |
-| G2 인간 수집 시작 | 실제 운영자, 모집 기준, 동결 36셀 제시 일정, 동의·철회·가명처리·비식별화 절차와 승인 저장소 | 인간 모집·수집 중단 |
+| G1 AI 수집 시작 | 실행 시 확정한 두 모델, 접근 권한, 검증된 프롬프트 레지스트리·72셀 일정·동결 기록·셀 seed 정책 | AI 실행 중단 |
+| G2 인간 수집 시작 | 실제 운영자, 모집 기준, 검증된 36셀 일정·동결 기록, 동의·철회·가명처리·비식별화 절차와 승인 저장소 | 인간 모집·수집 중단 |
 | G3 수집 완료 | 중복 없는 AI 72행, 인간 36행, 원문·해시 연결, 참여자별 유효 동의 상태 | 결과 분석 차단, 실험 전 원고만 허용 |
 | G4 평가자 파일럿 시작 | 서로 다른 실제 인간 평가자 2명, 자격·훈련·독립성·블라인드 기록 | 코딩 중단 |
-| G5 본 코딩 시작 | 출처 균형 11개 독립 파일럿, 불일치 검토, 코드북 동결, 11개 전부 재코딩 | 나머지 97개 코딩 중단 |
+| G5 본 코딩 시작 | 검증된 선택 스크립트·seed·quota로 뽑은 11개 독립 파일럿, 불일치 검토, 코드북 동결, 11개 전부 재코딩 | 나머지 97개 코딩 중단 |
 | G6 신뢰도·결과 분석 | 97개 본 코딩, 11개 동결 재코딩, 최초 점수 보존, 세 분석 집합·결측 규칙·계산 코드 동결 | 점수·카파·경향 산출 중단 |
 | G7 경험적 원고 작성 | G3∼G6 통과, 실제 분석표와 자료 ID 추적 가능 | 결과·논의 대신 실험 전 방법만 작성 |
 | G8 제출 평가 | 근거 귀속, 윤리, 자료 추적, 최신 학술지 요건과 사용자 승인 | 제출 차단 |
@@ -2226,11 +3420,11 @@ event_id,event_timestamp,actor_id,action_type,target_path,target_hash,parent_eve
 
 [결과 분석 에이전트](../agents/result-analysis-agent.md)에 다음을 전달한다.
 
-- 동결 프로토콜·공유 프롬프트 레지스트리·AI/인간 일정·코드북 버전과 해시
+- 동결 프로토콜·공유 프롬프트 레지스트리·AI/인간 일정과 동결 기록·코드북 버전과 해시
 - AI 72행·인간 36행 완료 매니페스트와 검증 출력
 - 제한 키 관리자가 만든 출처 중립 평가 패킷, 블라인드 ID와 무작위화 감사 기록
 - 두 인간 평가자의 가명 자격·훈련·독립성 기록
-- 11개 파일럿의 최초·동결 후 독립 코딩, 불일치 검토와 변경 기록
+- 파일럿 선택 스크립트·master seed·입출력 해시·quota 검증과 11개 파일럿의 최초·동결 후 독립 코딩, 불일치 검토와 변경 기록
 - 97개 본 코딩, 11개 최초·재코딩, 결측 사유, 협의 파일과 세 신뢰도 분석 입력
 
 결과 분석 에이전트는 완전성을 검증하고 실제 점수로 계산·분석할 뿐 평가자로 점수를 만들지 않는다.
@@ -2310,13 +3504,13 @@ recode_id,trigger_date,old_codebook_version,new_codebook_version,changed_dimensi
 ### 13.6 최종 게이트 점검표
 
 - [ ] 실제 기관 윤리 조건과 동의·철회 문구가 승인됐다.
-- [ ] 공유 프롬프트 레지스트리와 AI 실행·인간 제시 일정의 버전·seed 또는 난수 상태·도구 버전·해시가 동결됐다.
+- [ ] 공유 프롬프트 레지스트리와 AI 실행·인간 제시 일정·동결 기록의 버전, 순서 master seed 또는 RNG 상태, 도구·스크립트 버전과 모든 해시가 검증됐다.
 - [ ] AI 매니페스트가 프로그램 검사에서 정확히 72행이다.
 - [ ] 인간 매니페스트가 프로그램 검사에서 정확히 36행이다.
 - [ ] 모든 인간 자료에 가명 ID, 유효 동의 상태, 무AI 작성 확인과 원문 해시가 있다.
 - [ ] 서로 다른 두 인간 평가자의 자격·훈련·독립성·블라인드 기록이 있다.
 - [ ] 평가 패킷은 동결 상황 문맥과 레지스트리 해시를 포함하고 출처·모델·참여자·반복을 가린다.
-- [ ] 출처 균형 11개 파일럿, 불일치 검토, 코드북 동결과 11개 재코딩이 기록됐다.
+- [ ] 파일럿 선택 스크립트·master seed·입출력 해시와 정확한 quota를 검증했고, 출처 균형 11개 파일럿, 불일치 검토, 코드북 동결과 11개 재코딩이 기록됐다.
 - [ ] 파일럿 밖 97개 본 코딩 원점수, 11개 최초·동결 재코딩과 협의값이 서로 분리돼 있다.
 - [ ] 여섯 차원별 선형 가중 Cohen의 카파가 97개 주 분석, 11개 보정 진단, 108개 민감도 분석에서 각각 재현된다.
 - [ ] 철회·결측·블라인드 훼손·재시도·제외 기록이 감사 추적에 있다.
