@@ -288,12 +288,39 @@ schedule_position,model_name,prompt_id,repetition,seed_mode,cell_seed
 일정과 별도의 동결 기록에는 다음 헤더를 사용한다.
 
 ```csv
-execution_schedule_id,schedule_version,schedule_path,generator_tool,generator_version,generator_script_sha256,order_master_seed,captured_rng_state_path,captured_rng_state_sha256,cell_seed_master_seed,generated_at,generated_by,schedule_sha256,prompt_registry_sha256,freeze_approved_by
+execution_schedule_id,schedule_version,schedule_path,generator_tool,generator_version,generator_script_path,generator_script_sha256,replay_arguments_json,prompt_registry_path,prompt_registry_sha256,entity_config_path,entity_config_sha256,order_master_seed,captured_rng_state_path,captured_rng_state_sha256,cell_seed_master_seed,generated_at,generated_by,schedule_sha256,freeze_approved_by
 ```
 
-일정 파일명은 `ai-execution-schedule-v<주버전>.<부버전>.csv`, 동결 기록 파일명은 `ai-execution-schedule-freeze-v<주버전>.<부버전>.csv`다. `execution_schedule_id`는 `AIS-`로 시작한다. `generator_tool`, `generator_version`, `generator_script_sha256`은 실제 순열 생성 구현을 식별한다. 순서 생성에 재현 가능한 정수 seed를 썼으면 `order_master_seed`를 기록하고 RNG 상태를 직접 보존했다면 `captured_rng_state_path`와 그 SHA-256을 기록한다. 두 방식 중 정확히 하나만 사용하며 불가용 표지를 허용하지 않는다. `generated_at`은 시간대가 포함된 ISO 8601 시각이다.
+일정 파일명은 `ai-execution-schedule-v<주버전>.<부버전>.csv`, 동결 기록 파일명은 `ai-execution-schedule-freeze-v<주버전>.<부버전>.csv`다. 두 파일과 prompt/entity/RNG 입력은 `data/` 아래, generator는 `wiki/research/scripts/` 아래의 안전한 프로젝트 상대경로만 사용한다. `execution_schedule_id`는 `AIS-`로 시작한다. `generator_tool=generate_experiment_schedules.py`, `generator_version=v1.0`, 실제 [`generator_script_path`](scripts/generate_experiment_schedules.py)와 SHA-256을 기록한다. 순서 생성에 재현 가능한 정수 seed를 썼으면 `order_master_seed`를 기록하고 RNG 상태를 직접 보존했다면 `captured_rng_state_path`와 그 SHA-256을 기록한다. 두 방식 중 정확히 하나만 사용하며 불가용 표지를 허용하지 않는다. `generated_at`은 시간대가 포함된 ISO 8601 시각이다.
+
+AI entity config는 `data/protocol/ai-entities-v<주버전>.<부버전>.csv`이며 다음 헤더와 실제 두 모델 행을 가진다.
+
+```csv
+model_name,seed_mode
+```
+
+`replay_arguments_json`은 다음 고정 순서의 JSON 문자열 배열을 기록한다. `__OUTPUT__`만 validator가 `data/schedules/` 아래 임시 재생 경로로 바꾼다.
+
+```text
+["--project-root",".","--kind","ai","--schedule-version","v1.0","--prompt-registry","<project-relative-path>","--entity-config","<project-relative-path>","--master-seed","<integer>","--cell-seed-master","<integer-or-UNAVAILABLE>","--output","__OUTPUT__"]
+```
+
+RNG 상태를 쓴 경우 `--master-seed`, 정수 대신 `--rng-state`, 기록 경로를 같은 위치에 둔다. `prompt_registry_path`·`entity_config_path`와 각 해시는 replay 인수와 정확히 일치해야 한다.
 
 생성 서비스가 seed를 지원하는 모델의 `seed_mode`는 `DERIVED_HMAC_SHA256`이다. `cell_seed_master_seed`와 UTF-8 문자열 `model_name + NUL + prompt_id + NUL + repetition`을 HMAC-SHA256에 넣고 첫 8바이트를 부호 없는 정수로 읽은 뒤 `2^63-1`과 비트 AND한 값을 `cell_seed`로 동결한다. 지원되는 모든 셀의 seed는 서로 달라야 하며, 특히 같은 모델·프롬프트의 반복 1·2·3은 서로 다른 seed여야 한다. 서비스가 seed를 지원하지 않는 모델은 36행 모두 `seed_mode=UNAVAILABLE`, `cell_seed=UNAVAILABLE`로 기록하고 실제 제한 사유를 매니페스트에 남긴다. 이 경우 독립성은 결정론적 seed로 주장하지 않고 새 세션, 메모리 미사용, 서로 다른 실행 ID·시각·원문 provenance로만 기술한다. 일정 순서용 `order_master_seed`와 생성용 `cell_seed_master_seed`는 서로 다른 목적의 서로 다른 값이며 바꾸어 쓰지 않는다.
+
+실제 버전·경로·seed를 지정해 다음 형태로 생성한다. RNG 상태를 쓰면 `--master-seed` 쌍을 `--rng-state data/...json`으로 바꾼다.
+
+```bash
+python3 wiki/research/scripts/generate_experiment_schedules.py \
+  --project-root . --kind ai --schedule-version v1.0 \
+  --prompt-registry data/prompts/registry/prompt-registry-v1.0.csv \
+  --entity-config data/protocol/ai-entities-v1.0.csv \
+  --master-seed 101 --cell-seed-master 202 \
+  --output data/schedules/ai-execution-schedule-v1.0.csv
+```
+
+위 숫자는 명령 형태를 보이는 비경험적 예시일 뿐 실제 동결값이 아니다. 실행 시 실제 인수를 `replay_arguments_json`에 같은 순서로 기록하고 prompt/entity/script/일정 파일의 실제 SHA-256을 계산한다.
 
 ### 5.3 각 실행 절차
 
@@ -362,9 +389,12 @@ import csv
 import hashlib
 import hmac
 import io
+import json
 import math
 import re
+import subprocess
 import sys
+import tempfile
 from collections import Counter, defaultdict
 from datetime import date, datetime, time
 from pathlib import Path
@@ -573,6 +603,13 @@ def derive_format(text, expected_speakers):
 
 def load_prompt_registry():
     registry = {}
+    if (
+        registry_path.is_absolute()
+        or ".." in registry_path.parts
+        or not registry_path.parts
+        or registry_path.parts[0] != "data"
+    ):
+        error("prompt registry path must be safe and under data")
     filename_match = re.fullmatch(
         r"prompt-registry-(v[0-9]+\.[0-9]+)\.csv", registry_path.name
     )
@@ -774,7 +811,12 @@ def validate_rng_state(freeze_row, prefix):
         error(f"{prefix}: invalid captured_rng_state_sha256")
         return
     rng_path = Path(rng_path_value)
-    if rng_path.is_absolute() or ".." in rng_path.parts:
+    if (
+        rng_path.is_absolute()
+        or ".." in rng_path.parts
+        or not rng_path.parts
+        or rng_path.parts[0] != "data"
+    ):
         error(f"{prefix}: captured RNG state path is unsafe")
         return
     resolved = (project_root / rng_path).resolve()
@@ -784,7 +826,81 @@ def validate_rng_state(freeze_row, prefix):
     if hashlib.sha256(resolved.read_bytes()).hexdigest() != rng_hash:
         error(f"{prefix}: captured RNG state SHA-256 mismatch")
 
+def resolve_hashed_project_file(
+    path_value, hash_value, prefix, allowed_prefix, label
+):
+    path = Path(path_value)
+    if (
+        path.is_absolute()
+        or ".." in path.parts
+        or tuple(path.parts[: len(allowed_prefix)]) != allowed_prefix
+    ):
+        error(f"{prefix}: {label} path is unsafe")
+        return None
+    resolved = (project_root / path).resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError:
+        error(f"{prefix}: {label} path escapes project root")
+        return None
+    if not resolved.is_file():
+        error(f"{prefix}: {label} file not found")
+        return None
+    actual_hash = hashlib.sha256(resolved.read_bytes()).hexdigest()
+    if actual_hash != hash_value.lower():
+        error(f"{prefix}: {label} SHA-256 mismatch")
+        return None
+    return resolved
+
+def replay_frozen_schedule(
+    generator_path, replay_arguments, schedule_payload, schedule_filename
+):
+    schedule_directory = (project_root / schedule_path).resolve().parent
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix=".ai-schedule-replay-", dir=schedule_directory
+        ) as temporary_directory:
+            replay_output = Path(temporary_directory) / schedule_filename
+            replay_relative = replay_output.relative_to(project_root).as_posix()
+            arguments = [
+                replay_relative if value == "__OUTPUT__" else value
+                for value in replay_arguments
+            ]
+            completed = subprocess.run(
+                [sys.executable, str(generator_path), *arguments],
+                cwd=project_root,
+                text=True,
+                capture_output=True,
+                timeout=30,
+                check=False,
+                shell=False,
+            )
+            if completed.returncode != 0:
+                error(
+                    "AI schedule replay failed: "
+                    f"{(completed.stderr or completed.stdout).strip()[:500]}"
+                )
+                return
+            if not replay_output.is_file():
+                error("AI schedule replay did not create its output")
+                return
+            replay_payload = replay_output.read_bytes()
+            if replay_payload != schedule_payload:
+                error("AI schedule replay content mismatch")
+            if hashlib.sha256(replay_payload).hexdigest() != hashlib.sha256(
+                schedule_payload
+            ).hexdigest():
+                error("AI schedule replay SHA-256 mismatch")
+    except (OSError, subprocess.SubprocessError) as exception:
+        error(f"AI schedule replay could not run safely: {exception}")
+
 def load_execution_schedule():
+    for path, label in (
+        (schedule_path, "AI execution schedule"),
+        (schedule_freeze_path, "AI execution schedule freeze record"),
+    ):
+        if tuple(path.parts[:2]) != ("data", "schedules"):
+            error(f"{label} must be under data/schedules")
     schedule_match, schedule_payload, schedule_rows, schedule_headers = (
         load_versioned_csv(
             schedule_path,
@@ -826,7 +942,13 @@ def load_execution_schedule():
         "schedule_path",
         "generator_tool",
         "generator_version",
+        "generator_script_path",
         "generator_script_sha256",
+        "replay_arguments_json",
+        "prompt_registry_path",
+        "prompt_registry_sha256",
+        "entity_config_path",
+        "entity_config_sha256",
         "order_master_seed",
         "captured_rng_state_path",
         "captured_rng_state_sha256",
@@ -834,7 +956,6 @@ def load_execution_schedule():
         "generated_at",
         "generated_by",
         "schedule_sha256",
-        "prompt_registry_sha256",
         "freeze_approved_by",
     }
     missing_freeze_headers = sorted(
@@ -869,13 +990,80 @@ def load_execution_schedule():
     )
     if recorded_schedule_path != schedule_path.as_posix():
         error(f"{prefix}: schedule_path does not match AI_SCHEDULE")
-    required_provenance(freeze_row, "generator_tool", prefix)
-    required_provenance(freeze_row, "generator_version", prefix)
-    required_provenance(
+    generator_tool = required_provenance(freeze_row, "generator_tool", prefix)
+    if generator_tool != "generate_experiment_schedules.py":
+        error(f"{prefix}: unexpected generator_tool")
+    generator_version = required_provenance(
+        freeze_row, "generator_version", prefix, r"v[0-9]+\.[0-9]+"
+    )
+    if generator_version != "v1.0":
+        error(f"{prefix}: unsupported generator_version")
+    generator_script_path = required_provenance(
+        freeze_row,
+        "generator_script_path",
+        prefix,
+        r"[A-Za-z0-9._/-]+",
+    )
+    generator_script_hash = required_provenance(
         freeze_row,
         "generator_script_sha256",
         prefix,
         r"[0-9A-Fa-f]{64}",
+    )
+    generator_resolved = resolve_hashed_project_file(
+        generator_script_path,
+        generator_script_hash,
+        prefix,
+        ("wiki", "research", "scripts"),
+        "generator script",
+    )
+    if (
+        generator_script_path
+        != "wiki/research/scripts/generate_experiment_schedules.py"
+    ):
+        error(f"{prefix}: generator script path is not allowed")
+    replay_arguments_raw = required_provenance(
+        freeze_row, "replay_arguments_json", prefix
+    )
+    try:
+        replay_arguments = json.loads(replay_arguments_raw)
+    except json.JSONDecodeError:
+        replay_arguments = None
+        error(f"{prefix}: replay_arguments_json is invalid")
+    if not isinstance(replay_arguments, list) or not all(
+        isinstance(value, str) for value in (replay_arguments or [])
+    ):
+        replay_arguments = None
+        error(f"{prefix}: replay arguments must be a JSON string array")
+    prompt_registry_path = required_provenance(
+        freeze_row, "prompt_registry_path", prefix, r"[A-Za-z0-9._/-]+"
+    )
+    if prompt_registry_path != registry_path.as_posix():
+        error(f"{prefix}: prompt_registry_path disagrees with validator input")
+    recorded_registry_hash = required_provenance(
+        freeze_row, "prompt_registry_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    if recorded_registry_hash != expected_registry_hash:
+        error(f"{prefix}: prompt_registry_sha256 mismatch")
+    resolve_hashed_project_file(
+        prompt_registry_path,
+        recorded_registry_hash,
+        prefix,
+        ("data",),
+        "prompt registry",
+    )
+    entity_config_path = required_provenance(
+        freeze_row, "entity_config_path", prefix, r"[A-Za-z0-9._/-]+"
+    )
+    entity_config_hash = required_provenance(
+        freeze_row, "entity_config_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    )
+    resolve_hashed_project_file(
+        entity_config_path,
+        entity_config_hash,
+        prefix,
+        ("data", "protocol"),
+        "entity config",
     )
     required_provenance(freeze_row, "generated_by", prefix)
     required_provenance(freeze_row, "freeze_approved_by", prefix)
@@ -887,11 +1075,6 @@ def load_execution_schedule():
     actual_schedule_hash = hashlib.sha256(schedule_payload).hexdigest()
     if recorded_schedule_hash != actual_schedule_hash:
         error("AI execution schedule SHA-256 mismatch")
-    recorded_registry_hash = required_provenance(
-        freeze_row, "prompt_registry_sha256", prefix, r"[0-9A-Fa-f]{64}"
-    ).lower()
-    if recorded_registry_hash != expected_registry_hash:
-        error(f"{prefix}: prompt_registry_sha256 mismatch")
     if schedule_match and freeze_match and (
         schedule_match.group(1) != freeze_match.group(1)
         or schedule_version != schedule_match.group(1)
@@ -913,6 +1096,38 @@ def load_execution_schedule():
         and int(order_master_raw) == cell_master
     ):
         error("order_master_seed and cell_seed_master_seed must be distinct")
+    rng_state_path = (freeze_row.get("captured_rng_state_path") or "").strip()
+    order_arguments = (
+        ["--master-seed", order_master_raw]
+        if order_master_raw
+        else ["--rng-state", rng_state_path]
+    )
+    expected_replay_arguments = [
+        "--project-root",
+        ".",
+        "--kind",
+        "ai",
+        "--schedule-version",
+        schedule_version,
+        "--prompt-registry",
+        prompt_registry_path,
+        "--entity-config",
+        entity_config_path,
+        *order_arguments,
+        "--cell-seed-master",
+        cell_master_raw,
+        "--output",
+        "__OUTPUT__",
+    ]
+    if replay_arguments != expected_replay_arguments:
+        error(f"{prefix}: replay_arguments_json does not match frozen inputs")
+    if not errors and generator_resolved is not None:
+        replay_frozen_schedule(
+            generator_resolved,
+            replay_arguments,
+            schedule_payload,
+            schedule_path.name,
+        )
 
     schedule_by_position = {}
     schedule_cells = Counter()
@@ -1443,10 +1658,23 @@ schedule_position,participant_id,presentation_order,prompt_id
 일정 동결 기록은 다음 헤더를 사용한다.
 
 ```csv
-presentation_schedule_id,schedule_version,schedule_path,generator_tool,generator_version,generator_script_sha256,order_master_seed,captured_rng_state_path,captured_rng_state_sha256,generated_at,generated_by,schedule_sha256,prompt_registry_sha256,freeze_approved_by
+presentation_schedule_id,schedule_version,schedule_path,generator_tool,generator_version,generator_script_path,generator_script_sha256,replay_arguments_json,prompt_registry_path,prompt_registry_sha256,entity_config_path,entity_config_sha256,order_master_seed,captured_rng_state_path,captured_rng_state_sha256,generated_at,generated_by,schedule_sha256,freeze_approved_by
 ```
 
-일정 파일명은 `human-presentation-schedule-v<주버전>.<부버전>.csv`, 동결 기록 파일명은 `human-presentation-schedule-freeze-v<주버전>.<부버전>.csv`다. `presentation_schedule_id`는 `HPS-`로 시작한다. AI 일정과 마찬가지로 실제 생성 도구·버전·스크립트 SHA-256, 시간대 포함 생성 시각, 일정 파일 SHA-256과 순서용 정수 master seed 또는 경로·해시가 있는 재생 가능한 RNG 상태 중 정확히 하나를 기록한다. 전체 `schedule_position`은 1∼36, 참여자마다 `presentation_order` 1∼12와 P01∼P12가 각각 한 번씩 있어야 한다. 응답 내용이나 참여 속도를 보고 순서를 바꾸지 않으며, 중단·재개는 원래 일정 위치와 사건 기록을 유지한다.
+일정 파일명은 `human-presentation-schedule-v<주버전>.<부버전>.csv`, 동결 기록 파일명은 `human-presentation-schedule-freeze-v<주버전>.<부버전>.csv`다. `presentation_schedule_id`는 `HPS-`로 시작한다. AI 일정과 같은 실제 generator 경로·해시·버전, 시간대 포함 생성 시각, 일정 파일 SHA-256과 순서용 정수 master seed 또는 경로·해시가 있는 재생 가능한 RNG 상태 중 정확히 하나를 기록한다. 전체 `schedule_position`은 1∼36, 참여자마다 `presentation_order` 1∼12와 P01∼P12가 각각 한 번씩 있어야 한다.
+
+Human entity config는 `data/protocol/human-entities-v<주버전>.<부버전>.csv`이며 헤더 `participant_id`와 실제 가명 참여자 세 행을 가진다. `replay_arguments_json`은 AI와 같은 고정 순서를 사용하되 `--kind` 값은 `human`이고 `--cell-seed-master` 쌍은 넣지 않는다. 응답 내용이나 참여 속도를 보고 순서를 바꾸지 않으며, 중단·재개는 원래 일정 위치와 사건 기록을 유지한다.
+
+```bash
+python3 wiki/research/scripts/generate_experiment_schedules.py \
+  --project-root . --kind human --schedule-version v1.0 \
+  --prompt-registry data/prompts/registry/prompt-registry-v1.0.csv \
+  --entity-config data/protocol/human-entities-v1.0.csv \
+  --master-seed 303 \
+  --output data/schedules/human-presentation-schedule-v1.0.csv
+```
+
+위 숫자 역시 명령 형태를 보이는 비경험적 예시이며 실제 동결값으로 간주하지 않는다.
 
 #### 작성 절차
 
@@ -1506,8 +1734,11 @@ python3 - "$HUMAN_MANIFEST" "$PROMPT_REGISTRY" "$PROMPT_REGISTRY_SHA256" \
 import csv
 import hashlib
 import io
+import json
 import re
+import subprocess
 import sys
+import tempfile
 from collections import Counter, defaultdict
 from datetime import date, datetime
 from pathlib import Path
@@ -1658,6 +1889,13 @@ def derive_format(text, expected_speakers):
 
 def load_prompt_registry():
     registry = {}
+    if (
+        registry_path.is_absolute()
+        or ".." in registry_path.parts
+        or not registry_path.parts
+        or registry_path.parts[0] != "data"
+    ):
+        error("prompt registry path must be safe and under data")
     filename_match = re.fullmatch(
         r"prompt-registry-(v[0-9]+\.[0-9]+)\.csv", registry_path.name
     )
@@ -1876,7 +2114,12 @@ def validate_rng_state(freeze_row, prefix):
         error(f"{prefix}: invalid captured_rng_state_sha256")
         return
     rng_path = Path(rng_path_value)
-    if rng_path.is_absolute() or ".." in rng_path.parts:
+    if (
+        rng_path.is_absolute()
+        or ".." in rng_path.parts
+        or not rng_path.parts
+        or rng_path.parts[0] != "data"
+    ):
         error(f"{prefix}: captured RNG state path is unsafe")
         return
     resolved = (project_root / rng_path).resolve()
@@ -1886,7 +2129,81 @@ def validate_rng_state(freeze_row, prefix):
     if hashlib.sha256(resolved.read_bytes()).hexdigest() != rng_hash:
         error(f"{prefix}: captured RNG state SHA-256 mismatch")
 
+def resolve_hashed_project_file(
+    path_value, hash_value, prefix, allowed_prefix, label
+):
+    path = Path(path_value)
+    if (
+        path.is_absolute()
+        or ".." in path.parts
+        or tuple(path.parts[: len(allowed_prefix)]) != allowed_prefix
+    ):
+        error(f"{prefix}: {label} path is unsafe")
+        return None
+    resolved = (project_root / path).resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError:
+        error(f"{prefix}: {label} path escapes project root")
+        return None
+    if not resolved.is_file():
+        error(f"{prefix}: {label} file not found")
+        return None
+    actual_hash = hashlib.sha256(resolved.read_bytes()).hexdigest()
+    if actual_hash != hash_value.lower():
+        error(f"{prefix}: {label} SHA-256 mismatch")
+        return None
+    return resolved
+
+def replay_frozen_schedule(
+    generator_path, replay_arguments, schedule_payload, schedule_filename
+):
+    schedule_directory = (project_root / schedule_path).resolve().parent
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix=".human-schedule-replay-", dir=schedule_directory
+        ) as temporary_directory:
+            replay_output = Path(temporary_directory) / schedule_filename
+            replay_relative = replay_output.relative_to(project_root).as_posix()
+            arguments = [
+                replay_relative if value == "__OUTPUT__" else value
+                for value in replay_arguments
+            ]
+            completed = subprocess.run(
+                [sys.executable, str(generator_path), *arguments],
+                cwd=project_root,
+                text=True,
+                capture_output=True,
+                timeout=30,
+                check=False,
+                shell=False,
+            )
+            if completed.returncode != 0:
+                error(
+                    "human schedule replay failed: "
+                    f"{(completed.stderr or completed.stdout).strip()[:500]}"
+                )
+                return
+            if not replay_output.is_file():
+                error("human schedule replay did not create its output")
+                return
+            replay_payload = replay_output.read_bytes()
+            if replay_payload != schedule_payload:
+                error("human schedule replay content mismatch")
+            if hashlib.sha256(replay_payload).hexdigest() != hashlib.sha256(
+                schedule_payload
+            ).hexdigest():
+                error("human schedule replay SHA-256 mismatch")
+    except (OSError, subprocess.SubprocessError) as exception:
+        error(f"human schedule replay could not run safely: {exception}")
+
 def load_presentation_schedule():
+    for path, label in (
+        (schedule_path, "human presentation schedule"),
+        (schedule_freeze_path, "human presentation schedule freeze record"),
+    ):
+        if tuple(path.parts[:2]) != ("data", "schedules"):
+            error(f"{label} must be under data/schedules")
     schedule_match, schedule_payload, schedule_rows, schedule_headers = (
         load_versioned_csv(
             schedule_path,
@@ -1932,14 +2249,19 @@ def load_presentation_schedule():
         "schedule_path",
         "generator_tool",
         "generator_version",
+        "generator_script_path",
         "generator_script_sha256",
+        "replay_arguments_json",
+        "prompt_registry_path",
+        "prompt_registry_sha256",
+        "entity_config_path",
+        "entity_config_sha256",
         "order_master_seed",
         "captured_rng_state_path",
         "captured_rng_state_sha256",
         "generated_at",
         "generated_by",
         "schedule_sha256",
-        "prompt_registry_sha256",
         "freeze_approved_by",
     }
     missing_freeze_headers = sorted(
@@ -1974,13 +2296,80 @@ def load_presentation_schedule():
     )
     if recorded_schedule_path != schedule_path.as_posix():
         error(f"{prefix}: schedule_path does not match HUMAN_SCHEDULE")
-    required_provenance(freeze_row, "generator_tool", prefix)
-    required_provenance(freeze_row, "generator_version", prefix)
-    required_provenance(
+    generator_tool = required_provenance(freeze_row, "generator_tool", prefix)
+    if generator_tool != "generate_experiment_schedules.py":
+        error(f"{prefix}: unexpected generator_tool")
+    generator_version = required_provenance(
+        freeze_row, "generator_version", prefix, r"v[0-9]+\.[0-9]+"
+    )
+    if generator_version != "v1.0":
+        error(f"{prefix}: unsupported generator_version")
+    generator_script_path = required_provenance(
+        freeze_row,
+        "generator_script_path",
+        prefix,
+        r"[A-Za-z0-9._/-]+",
+    )
+    generator_script_hash = required_provenance(
         freeze_row,
         "generator_script_sha256",
         prefix,
         r"[0-9A-Fa-f]{64}",
+    )
+    generator_resolved = resolve_hashed_project_file(
+        generator_script_path,
+        generator_script_hash,
+        prefix,
+        ("wiki", "research", "scripts"),
+        "generator script",
+    )
+    if (
+        generator_script_path
+        != "wiki/research/scripts/generate_experiment_schedules.py"
+    ):
+        error(f"{prefix}: generator script path is not allowed")
+    replay_arguments_raw = required_provenance(
+        freeze_row, "replay_arguments_json", prefix
+    )
+    try:
+        replay_arguments = json.loads(replay_arguments_raw)
+    except json.JSONDecodeError:
+        replay_arguments = None
+        error(f"{prefix}: replay_arguments_json is invalid")
+    if not isinstance(replay_arguments, list) or not all(
+        isinstance(value, str) for value in (replay_arguments or [])
+    ):
+        replay_arguments = None
+        error(f"{prefix}: replay arguments must be a JSON string array")
+    prompt_registry_path = required_provenance(
+        freeze_row, "prompt_registry_path", prefix, r"[A-Za-z0-9._/-]+"
+    )
+    if prompt_registry_path != registry_path.as_posix():
+        error(f"{prefix}: prompt_registry_path disagrees with validator input")
+    recorded_registry_hash = required_provenance(
+        freeze_row, "prompt_registry_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    ).lower()
+    if recorded_registry_hash != expected_registry_hash:
+        error(f"{prefix}: prompt_registry_sha256 mismatch")
+    resolve_hashed_project_file(
+        prompt_registry_path,
+        recorded_registry_hash,
+        prefix,
+        ("data",),
+        "prompt registry",
+    )
+    entity_config_path = required_provenance(
+        freeze_row, "entity_config_path", prefix, r"[A-Za-z0-9._/-]+"
+    )
+    entity_config_hash = required_provenance(
+        freeze_row, "entity_config_sha256", prefix, r"[0-9A-Fa-f]{64}"
+    )
+    resolve_hashed_project_file(
+        entity_config_path,
+        entity_config_hash,
+        prefix,
+        ("data", "protocol"),
+        "entity config",
     )
     required_provenance(freeze_row, "generated_by", prefix)
     required_provenance(freeze_row, "freeze_approved_by", prefix)
@@ -1992,17 +2381,43 @@ def load_presentation_schedule():
     actual_schedule_hash = hashlib.sha256(schedule_payload).hexdigest()
     if recorded_schedule_hash != actual_schedule_hash:
         error("human presentation schedule SHA-256 mismatch")
-    recorded_registry_hash = required_provenance(
-        freeze_row, "prompt_registry_sha256", prefix, r"[0-9A-Fa-f]{64}"
-    ).lower()
-    if recorded_registry_hash != expected_registry_hash:
-        error(f"{prefix}: prompt_registry_sha256 mismatch")
     if schedule_match and freeze_match and (
         schedule_match.group(1) != freeze_match.group(1)
         or schedule_version != schedule_match.group(1)
     ):
         error("human schedule, freeze record, and schedule_version disagree")
     validate_rng_state(freeze_row, prefix)
+    order_master_raw = (freeze_row.get("order_master_seed") or "").strip()
+    rng_state_path = (freeze_row.get("captured_rng_state_path") or "").strip()
+    order_arguments = (
+        ["--master-seed", order_master_raw]
+        if order_master_raw
+        else ["--rng-state", rng_state_path]
+    )
+    expected_replay_arguments = [
+        "--project-root",
+        ".",
+        "--kind",
+        "human",
+        "--schedule-version",
+        schedule_version,
+        "--prompt-registry",
+        prompt_registry_path,
+        "--entity-config",
+        entity_config_path,
+        *order_arguments,
+        "--output",
+        "__OUTPUT__",
+    ]
+    if replay_arguments != expected_replay_arguments:
+        error(f"{prefix}: replay_arguments_json does not match frozen inputs")
+    if not errors and generator_resolved is not None:
+        replay_frozen_schedule(
+            generator_resolved,
+            replay_arguments,
+            schedule_payload,
+            schedule_path.name,
+        )
 
     schedule_by_position = {}
     schedule_cells = Counter()
@@ -2393,6 +2808,9 @@ PY
 | 한 모델의 36행 중 한 행만 온도·top-p·최대 길이 또는 불가용 표지 변경 | 모델 내 통제 설정 불안정 |
 | AI 또는 인간 일정의 한 튜플을 바꾸되 매니페스트는 그대로 유지 | 일정 SHA-256 또는 위치별 튜플 불일치 |
 | 일정 동결 기록 파일은 그대로 두고 기대 동결 기록 SHA-256만 변경 | 동결 기록 SHA-256 불일치 |
+| 동결 기록의 정확한 generator 경로 파일을 제거하거나 다른 경로로 바꿈 | generator 경로·파일 부재 오류 |
+| 정확한 generator 파일 바이트를 바꾸고 동결된 script 해시는 유지 | generator script SHA-256 불일치 |
+| 일정·freeze 해시는 함께 갱신하되 기록된 인수로 재생되지 않는 순서로 바꿈 | schedule replay content/hash 불일치 |
 | AI 일정의 유도 seed 하나를 바꾸거나 같은 프롬프트 반복에 seed를 재사용 | 셀 seed 유도식 또는 반복별 유일성 위반 |
 | seed 미지원 모델의 일부 행만 `UNAVAILABLE`이 아니거나 제한 사유를 비움 | 모델 내 seed mode 또는 미제어 설정 기록 오류 |
 | 4∼6줄·150∼250자를 유지하되 `林安`만 쓰고 준수로 표시 | 예상 두 화자 부재 및 준수값 불일치 |
@@ -3348,6 +3766,9 @@ data/
 - 평가자 파일: `coding_<rater_id>_<codebook_version>.csv`
 - 협의 파일: `consensus_<codebook_version>.csv`
 - 프롬프트 레지스트리: `prompt-registry-v<주버전>.<부버전>.csv`
+- AI entity config: `ai-entities-v<주버전>.<부버전>.csv`
+- 인간 entity config: `human-entities-v<주버전>.<부버전>.csv`
+- 일정 generator: `wiki/research/scripts/generate_experiment_schedules.py`
 - AI 실행 일정: `ai-execution-schedule-v<주버전>.<부버전>.csv`
 - AI 일정 동결 기록: `ai-execution-schedule-freeze-v<주버전>.<부버전>.csv`
 - 인간 제시 일정: `human-presentation-schedule-v<주버전>.<부버전>.csv`
@@ -3504,7 +3925,7 @@ recode_id,trigger_date,old_codebook_version,new_codebook_version,changed_dimensi
 ### 13.6 최종 게이트 점검표
 
 - [ ] 실제 기관 윤리 조건과 동의·철회 문구가 승인됐다.
-- [ ] 공유 프롬프트 레지스트리와 AI 실행·인간 제시 일정·동결 기록의 버전, 순서 master seed 또는 RNG 상태, 도구·스크립트 버전과 모든 해시가 검증됐다.
+- [ ] 공유 프롬프트 레지스트리와 AI 실행·인간 제시 일정·동결 기록의 버전, 순서 master seed 또는 RNG 상태, entity config, generator 경로·버전·해시와 canonical replay 결과가 검증됐다.
 - [ ] AI 매니페스트가 프로그램 검사에서 정확히 72행이다.
 - [ ] 인간 매니페스트가 프로그램 검사에서 정확히 36행이다.
 - [ ] 모든 인간 자료에 가명 ID, 유효 동의 상태, 무AI 작성 확인과 원문 해시가 있다.
