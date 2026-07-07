@@ -1,5 +1,10 @@
 # 중국어 언어문화 관습의 AI 재현 양상 연구
 
+> 이 문서는 이전 연구 방향의 초안이다. 현재 연구는
+> [신소룡 문화언어학 기반 AI 담화 장문 원고](./shen-xiaolong-ai-discourse-full-paper.md)와
+> [저널 투고용 압축본](./shen-xiaolong-ai-discourse-journal-submission.md)으로 대체되었다.
+> 아래 내용은 초기 아이디어의 역사 기록으로 보존한다.
+
 ## 목차
 
 - [제목 후보](#제목-후보)
