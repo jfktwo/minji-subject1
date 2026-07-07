@@ -59,6 +59,12 @@ M 항목은 A∼E의 귀속 등급과 별개인 평가 방법론 근거다. 루�
 - Task 4는 새 학술 출처를 근거 원장에 추가하지 않았으며 평가 방법론 출처도 M01∼M04에서 변하지 않았다. 키트의 [일정 생성기](../research/scripts/generate_experiment_schedules.py)와 [생성기 테스트](../research/scripts/test_generate_experiment_schedules.py)는 연구 자료가 아니라 프로토콜 재현성을 위한 운영 코드다.
 - 키트는 실험 전 설계다. 실제 AI 출력, 인간 응답, 동의, 인간 평가자 점수, 카파 또는 경험적 결과는 새로 수집되거나 생성되지 않았다.
 
+### Task 5 장문 원고의 출처 경계
+
+- [장문 원고](../shen-xiaolong-ai-discourse-full-paper.md)는 승인된 [근거 원장](../research/shen-xiaolong-evidence-ledger.md), [공유 이론 프레임워크](../shen-xiaolong-cultural-grammar-framework.md)와 Task 4 실험 키트의 범위 안에서 작성됐다.
+- Task 5는 새 외부 출처 주장이나 새 경험적 결과를 근거 원장 밖에서 도입하지 않았다. 원고의 사례와 방법 설명은 실험 전 설계와 비경험적 예시로 취급한다.
+- 申小龙, 〈汉语语法学——一种文化的结构分析〉, 2002는 계속 `잠정 A`이며, 인증된 1차 팩시밀리나 도서관·학술 DB 원문을 확보했다는 기록은 없다. 해당 자료를 최종 A로 승격하거나 직접 인용의 확정 근거로 쓰지 않는다.
+
 ## 주요 한계
 
 1. 다섯 신소룡 단행본의 동일 판본 전문과 인쇄 쪽수가 확보되지 않아 현재 최종 A 직접 인용이 없다.
