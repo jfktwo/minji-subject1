@@ -7,7 +7,7 @@
 - 브랜치: `work/ai-discourse-papers`
 - 워크트리: `/Users/jatu/test2/.worktrees/ai-discourse-papers`
 - 계획 기준: [Shen Xiaolong AI Discourse Papers Implementation Plan](../../docs/superpowers/plans/2026-06-27-shen-xiaolong-ai-discourse-papers.md)
-- 현재 완료 범위: Task 1 근거 원장, Task 2 공유 이론 프레임워크, Task 3 에이전트 정렬, Task 4 실험 키트, Task 5 장문 원고, Task 6 저널 투고용 압축본과 Task 9 프로젝트 로그
+- 현재 완료 범위: Task 1 근거 원장, Task 2 공유 이론 프레임워크, Task 3 에이전트 정렬, Task 4 실험 키트, Task 5 장문 원고, Task 6 저널 투고용 압축본, Task 7 워크플로·레거시 초안 갱신과 Task 9 프로젝트 로그
 
 ## 9단계 상태
 
@@ -19,8 +19,8 @@
 | 4 | AI 담화 실험 키트 구축 | 완료 | `0796ae5`∼`cdf69ab`; 최종 사양·방법론 품질 리뷰 `APPROVED` |
 | 5 | 장문 원고 작성 | 완료 | `5ef2ffc`, `eb5c906`, `986e3ab`; 사양 재리뷰와 학술·문서 품질 리뷰 `APPROVED` |
 | 6 | 저널 투고용 압축본 작성 | 완료 | `ad75cad5ff3c15af1411ce046959d08ade319086`; 사양 리뷰와 학술·문서 품질 리뷰 `APPROVED` |
-| 7 | 워크플로와 이전 초안 갱신 | 미착수 | [워크플로](../chinese-ai-language-culture-journal-workflow.md)와 [이전 초안](../chinese-ai-language-culture-paper-draft.md)이 승인된 장문·저널 초안을 가리키게 하되 기존 본문을 보존 |
-| 8 | 최종 학술 검증 | 미착수 | Task 2∼7 완료 뒤 오귀속·가공 결과·링크·범위 점검 |
+| 7 | 워크플로와 이전 초안 갱신 | 완료 | `c95b49b431dceaaa9e2525037c8d3fefa089f521`; 사양 리뷰와 품질 리뷰 `APPROVED` |
+| 8 | 최종 학술 검증 | 미착수 | Task 2∼7의 핵심 파일 전체에서 오귀속·가공 결과·링크·범위 점검을 실행 |
 | 9 | 지속 가능한 프로젝트 로그 구축 | 완료 | 이 디렉터리의 다섯 기록 문서와 검증·커밋으로 확정 |
 
 ## 2026-06-27
@@ -118,6 +118,17 @@
 - 학술·문서 품질 리뷰도 `APPROVED`였다. 독립적으로 읽히는 압축 논문 구조, 안전한 제목, 정렬된 초록, 귀속 경계를 유지한 이론 압축, 재현 가능한 방법, 비경험적 사례 표시, 2002년 자료의 `잠정 A` 유지가 강점으로 기록됐다.
 - 잔여 위험은 중국어 초록이 한국어 초록보다 약간 짧은 점과, 실제 최종 투고 전 대상 학술지 양식에 맞춘 참고문헌 정규화가 필요하다는 점이다. 둘 다 현재 승인에는 차단 사유가 아니었다.
 - Task 7은 [워크플로 문서](../chinese-ai-language-culture-journal-workflow.md)와 [이전 논문 초안](../chinese-ai-language-culture-paper-draft.md)이 승인된 [장문 원고](../shen-xiaolong-ai-discourse-full-paper.md) 및 [저널 압축 초안](../shen-xiaolong-ai-discourse-journal-submission.md)을 가리키게 하되, 레거시 본문을 보존할 때 시작한다.
+
+### Task 7 워크플로와 레거시 초안 갱신
+
+- `c95b49b431dceaaa9e2525037c8d3fefa089f521` `Update wiki workflow for AI discourse study`: [저널 워크플로](../chinese-ai-language-culture-journal-workflow.md)와 [레거시 논문 초안](../chinese-ai-language-culture-paper-draft.md)을 갱신했다.
+- 워크플로는 번역·문화 맞춤 사례 중심의 이전 방향에서 신소룡 이론을 참조한 현대 중국어 대인 담화 생성 연구로 초점을 옮겼다.
+- 다섯 단계 워크플로는 신소룡 이론, 인간 비교군, 반복 AI 생성, 평가자 합의와 신뢰도 논리를 연결하고, 72개 AI·36개 인간 자료, 반복 생성, 두 평가자 채점, 파일럿·본 코딩 분리와 일치도 점검을 반영한다.
+- 레거시 초안 본문은 삭제하지 않고 보존했으며, 상단 공지에서 현재 승인된 [장문 원고](../shen-xiaolong-ai-discourse-full-paper.md)와 [저널 압축 초안](../shen-xiaolong-ai-discourse-journal-submission.md)을 안내한다.
+- 사양 리뷰는 `APPROVED`였다. 요구된 `rg` 검색이 통과했고 링크가 존재했으며, 현재 워크플로에는 가공 점수·카파·순위·자료 수집 완료 주장이 없었다.
+- 품질 리뷰도 `APPROVED`였다. 현재 프로젝트 초점, 충분한 아카이브 공지, 유용한 링크, 다섯 단계 워크플로와 72/36·반복 생성·인간 비교·두 평가자·파일럿/본 코딩·신뢰도 논리의 대응이 강점으로 기록됐다.
+- 잔여 위험은 레거시 초안 내부에 여전히 현재형처럼 읽히는 문장이 남아 있다는 점과 TDD·에이전트 표현이 연구 자체보다 프로젝트 관리 언어라는 점이다. 상단 역사 공지와 워크플로 지도 목적 때문에 둘 다 차단 사유는 아니었다.
+- Task 8은 Task 2∼7의 핵심 파일 전체를 대상으로 최종 학술 검증을 실행할 때 시작한다.
 
 ## 재사용 가능한 진행 항목 형식
 
