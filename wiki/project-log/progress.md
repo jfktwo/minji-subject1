@@ -7,7 +7,7 @@
 - 브랜치: `work/ai-discourse-papers`
 - 워크트리: `/Users/jatu/test2/.worktrees/ai-discourse-papers`
 - 계획 기준: [Shen Xiaolong AI Discourse Papers Implementation Plan](../../docs/superpowers/plans/2026-06-27-shen-xiaolong-ai-discourse-papers.md)
-- 현재 완료 범위: Task 1 근거 원장, Task 2 공유 이론 프레임워크, Task 3 에이전트 정렬, Task 4 실험 키트, Task 5 장문 원고와 Task 9 프로젝트 로그
+- 현재 완료 범위: Task 1 근거 원장, Task 2 공유 이론 프레임워크, Task 3 에이전트 정렬, Task 4 실험 키트, Task 5 장문 원고, Task 6 저널 투고용 압축본과 Task 9 프로젝트 로그
 
 ## 9단계 상태
 
@@ -18,8 +18,8 @@
 | 3 | 일곱 에이전트의 이론 기준 정렬 | 완료 | `6509f8f`, `8a34b51`, `765e891`; 사양 리뷰와 최종 품질 리뷰 `APPROVED` |
 | 4 | AI 담화 실험 키트 구축 | 완료 | `0796ae5`∼`cdf69ab`; 최종 사양·방법론 품질 리뷰 `APPROVED` |
 | 5 | 장문 원고 작성 | 완료 | `5ef2ffc`, `eb5c906`, `986e3ab`; 사양 재리뷰와 학술·문서 품질 리뷰 `APPROVED` |
-| 6 | 저널 투고용 압축본 작성 | 미착수 | 승인된 [장문 원고](../shen-xiaolong-ai-discourse-full-paper.md)를 8,000∼10,000자로 압축하되 제목 귀속 안전장치와 실험 전·무결과 상태를 유지 |
-| 7 | 워크플로와 이전 초안 갱신 | 미착수 | 새 연구 링크를 추가하되 이전 초안 본문은 보존 |
+| 6 | 저널 투고용 압축본 작성 | 완료 | `ad75cad5ff3c15af1411ce046959d08ade319086`; 사양 리뷰와 학술·문서 품질 리뷰 `APPROVED` |
+| 7 | 워크플로와 이전 초안 갱신 | 미착수 | [워크플로](../chinese-ai-language-culture-journal-workflow.md)와 [이전 초안](../chinese-ai-language-culture-paper-draft.md)이 승인된 장문·저널 초안을 가리키게 하되 기존 본문을 보존 |
 | 8 | 최종 학술 검증 | 미착수 | Task 2∼7 완료 뒤 오귀속·가공 결과·링크·범위 점검 |
 | 9 | 지속 가능한 프로젝트 로그 구축 | 완료 | 이 디렉터리의 다섯 기록 문서와 검증·커밋으로 확정 |
 
@@ -109,6 +109,15 @@
 - 잔여 위험으로 제목의 `문화문법` 표현이 검증된 신소룡 술어처럼 읽힐 수 있음이 확인되어, `986e3ab` `Clarify Shen manuscript title attribution`가 제목을 `신소룡 문화문법 관점...`에서 `신소룡 문화언어학 기반 연구자 조작화...`로 바꿨다.
 - `986e3ab` 이후 로컬 검증은 `{"codepoints":41958,"nonspace":32691,"bytes":90071}`였고, 금지된 실증 결과 주장과 TODO 표지 검색에서 일치 항목이 없었다.
 - Task 6은 이 승인된 장문 원고를 저널 투고용 8,000∼10,000자 압축본으로 줄이되, 확장보다 압축이 핵심 작업임을 전제하고 제목 귀속, `잠정 A`, 실험 전·무결과 경계를 유지할 때 시작한다.
+
+### Task 6 저널 투고용 압축본 작성과 리뷰
+
+- `ad75cad5ff3c15af1411ce046959d08ade319086` `Add condensed journal submission draft`: 승인된 장문 원고를 [저널 투고용 압축 초안](../shen-xiaolong-ai-discourse-journal-submission.md)으로 압축했다.
+- 원고 계수는 코드포인트 9,418자, 공백 제외 7,437자, 19,874바이트이며, 국문초록은 605자였다. 제목에는 `문화문법`이 포함되지 않았고, 예시 사례 표제는 정확히 두 개였다.
+- 사양 리뷰는 `APPROVED`였다. 9,418 유니코드 코드포인트, 국문초록 605자, 필수 구조, 실험 전·무결과 상태와 비특정 저널 상태, 여섯 차원과 Z1∼Z3 처리, 72/36 및 11/97/108 방법 수치, 정확히 두 개의 비경험적 사례, TODO/TBD/플레이스홀더 부재가 확인됐다.
+- 학술·문서 품질 리뷰도 `APPROVED`였다. 독립적으로 읽히는 압축 논문 구조, 안전한 제목, 정렬된 초록, 귀속 경계를 유지한 이론 압축, 재현 가능한 방법, 비경험적 사례 표시, 2002년 자료의 `잠정 A` 유지가 강점으로 기록됐다.
+- 잔여 위험은 중국어 초록이 한국어 초록보다 약간 짧은 점과, 실제 최종 투고 전 대상 학술지 양식에 맞춘 참고문헌 정규화가 필요하다는 점이다. 둘 다 현재 승인에는 차단 사유가 아니었다.
+- Task 7은 [워크플로 문서](../chinese-ai-language-culture-journal-workflow.md)와 [이전 논문 초안](../chinese-ai-language-culture-paper-draft.md)이 승인된 [장문 원고](../shen-xiaolong-ai-discourse-full-paper.md) 및 [저널 압축 초안](../shen-xiaolong-ai-discourse-journal-submission.md)을 가리키게 하되, 레거시 본문을 보존할 때 시작한다.
 
 ## 재사용 가능한 진행 항목 형식
 
